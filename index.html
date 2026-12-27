@@ -1,68 +1,164 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#161512">
     <title>Micronations of a World</title>
     <link rel="preconnect" href="https://unpkg.com">
-    <link rel="preconnect" href="https://cdn.jsdelivr.net">
-    <link rel="preconnect" href="https://server.arcgisonline.com">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+    <link rel="preconnect" href="https://tiles.openfreemap.org">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
     <link rel="stylesheet" href="./style.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" defer></script>
+    <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js" defer></script>
+    <script src="./config.js" defer></script>
     <script src="./app.js" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="./" aria-label="Micronations of a World — início">
+      <a class="brand" href="#" aria-label="Micronations of a World">
         <span class="brand-mark" aria-hidden="true">M</span>
-        <span class="brand-name">MICRONATIONS<span>OF A WORLD</span></span>
+        <span class="brand-name">MICRONATIONS <span>OF A WORLD</span></span>
       </a>
-      <span class="topbar-caption">MAPA DE TERRITÓRIOS</span>
-      <button class="reset-button" id="reset-map" type="button" disabled>Limpar mapa</button>
+      <div class="topbar-actions">
+        <label class="sr-only" for="language-select" data-i18n="language">Idioma</label>
+        <select id="language-select" class="language-select" aria-label="Language">
+          <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option>
+        </select>
+        <span id="connection-status" class="connection-status" data-i18n="offline">Desconectado</span>
+      </div>
     </header>
 
-    <section class="hud" aria-label="Estatísticas do território">
-      <div class="hud-stat">
-        <span class="hud-label">ÁREA ATUAL</span>
-        <strong><span id="current-area">0</span><span class="hud-unit"> / 2.000.000 km²</span></strong>
-      </div>
-      <span class="hud-divider" aria-hidden="true"></span>
-      <div class="hud-stat">
-        <span class="hud-label">PROVÍNCIAS CRIADAS / PERMITIDAS</span>
-        <strong><span id="province-count">0</span><span class="hud-unit"> / </span><span id="province-limit">0</span></strong>
-      </div>
-      <span class="hud-rule">1 província por km²</span>
-    </section>
-
-    <main class="map-shell">
-      <div id="world-map" role="application" aria-label="Mapa-múndi sem nomes, desenhe seu território"></div>
-
-      <section class="draw-panel" aria-label="Ferramentas de desenho">
-        <p class="panel-kicker">TERRITÓRIO</p>
-        <h1>Desenhe seu mundo</h1>
-        <p class="panel-description" id="mode-description">Delimite o contorno do seu país no mapa.</p>
-        <button class="mode-button" id="mode-toggle" type="button" aria-pressed="false">
-          <span class="mode-icon" aria-hidden="true">⌖</span>
-          <span id="mode-label">Desenhar País</span>
-          <span class="mode-switch" aria-hidden="true">↔</span>
-        </button>
-        <button class="draw-button" id="draw-polygon" type="button">
-          <span aria-hidden="true">＋</span>
-          <span id="draw-label">Começar desenho</span>
-        </button>
-        <p class="draw-help" id="draw-help">Use o mapa para marcar cada ponto. Feche o polígono para concluir.</p>
-        <p class="status-message" id="status-message" role="status" aria-live="polite">O mapa está vazio. Desenhe seu país para começar.</p>
+    <main id="auth-screen" class="auth-screen">
+      <section class="auth-card">
+        <p class="eyebrow" data-i18n="authEyebrow">UM MUNDO, NAÇÕES FEITAS POR JOGADORES</p>
+        <h1 data-i18n="welcome">Construa sua nação.</h1>
+        <p class="muted" data-i18n="authSubtitle">Entre ou crie sua conta para continuar.</p>
+        <div class="auth-tabs" role="tablist">
+          <button id="login-tab" class="auth-tab is-active" role="tab" aria-selected="true" data-i18n="login">Entrar</button>
+          <button id="register-tab" class="auth-tab" role="tab" aria-selected="false" data-i18n="createAccount">Criar conta</button>
+        </div>
+        <form id="auth-form">
+          <label for="auth-name" data-i18n="preferredName">Nome de preferência</label>
+          <input id="auth-name" name="name" autocomplete="username" minlength="3" maxlength="24" required data-i18n-placeholder="namePlaceholder">
+          <label for="auth-password" data-i18n="password">Senha</label>
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" required>
+          <button id="auth-submit" class="primary-button" type="submit" data-i18n="login">Entrar</button>
+        </form>
+        <p id="auth-message" class="message" role="status" aria-live="polite"></p>
+        <p class="fine-print" data-i18n="noPay">Sem anúncios. Sem pay-to-win. Dados protegidos com senha criptográfica.</p>
       </section>
-
-      <div class="map-tools-hint"><span class="zoom-glyph" aria-hidden="true">＋</span><span>Amplie o mapa para desenhar com precisão</span></div>
-      <div class="map-attribution">© CARTO · © OpenStreetMap contributors</div>
     </main>
 
-    <footer class="footer"><span>MICRONATIONSOFAWORLD</span><span>CONTROLE TOTAL DO SEU TERRITÓRIO</span></footer>
+    <main id="lobby-screen" class="lobby-screen is-hidden">
+      <section class="lobby-card">
+        <div class="lobby-heading"><div><p class="eyebrow" data-i18n="welcomeBack">BEM-VINDO</p><h1 id="lobby-greeting"></h1></div><button id="logout-lobby" class="quiet-button" data-i18n="logout">Sair</button></div>
+        <p class="muted" data-i18n="chooseWorld">Escolha um mundo permanente para jogar.</p>
+        <div class="server-heading"><h2 data-i18n="recentServers">Servidores recentes</h2><button id="refresh-servers" class="quiet-button" data-i18n="refresh">Atualizar</button></div>
+        <div id="server-list" class="server-list" aria-live="polite"></div>
+        <p id="lobby-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <main id="game-screen" class="game-screen is-hidden">
+      <section class="game-hud">
+        <div class="hud-item"><span class="hud-label" data-i18n="world">MUNDO</span><strong id="active-server">#MW-001</strong></div>
+        <div class="hud-item"><span class="hud-label" data-i18n="nation">NAÇÃO</span><strong id="active-nation" data-i18n="noNation">Sem nação</strong></div>
+        <div class="hud-item"><span class="hud-label" data-i18n="territory">TERRITÓRIO</span><strong><span id="nation-area">0</span> km²</strong></div>
+        <div class="hud-item"><span class="hud-label" data-i18n="treasury">TESOURO</span><strong id="treasury-value">$0</strong></div>
+        <div class="hud-item"><span class="hud-label" data-i18n="researchPoints">PESQUISA</span><strong id="research-points">0</strong></div>
+        <div class="hud-item"><span class="hud-label" data-i18n="provinces">PROVÍNCIAS</span><strong id="province-count">0</strong></div>
+        <button id="logout-game" class="quiet-button" data-i18n="logout">Sair</button>
+      </section>
+      <nav class="game-nav" aria-label="Game sections">
+        <button class="nav-tab is-active" data-panel="map-panel" data-i18n="map">Mapa</button>
+        <button class="nav-tab" data-panel="nation-panel" data-i18n="government">Governo</button>
+        <button class="nav-tab" data-panel="economy-panel" data-i18n="economy">Economia</button>
+        <button class="nav-tab" data-panel="technology-panel" data-i18n="technology">Tecnologia</button>
+        <button class="nav-tab" data-panel="war-panel" data-i18n="diplomacy">Diplomacia</button>
+      </nav>
+      <section id="map-panel" class="game-panel map-panel">
+        <div id="world-map" aria-label="Map of real-world provinces; no place labels"></div>
+        <aside class="map-sidebar">
+          <p class="eyebrow" data-i18n="landClaim">TERRITÓRIO</p><h1 data-i18n="claimProvince">Reivindique províncias</h1>
+          <p class="muted" data-i18n="claimHint">Selecione uma província terrestre livre no mapa para adicioná-la à sua nação.</p>
+          <div class="selection-card"><span class="hud-label" data-i18n="selectedProvince">PROVÍNCIA SELECIONADA</span><strong id="selected-province" data-i18n="none">Nenhuma</strong><span id="selected-province-area" class="muted"></span></div>
+          <button id="claim-province" class="primary-button" disabled data-i18n="claim">Reivindicar província</button>
+          <button id="found-nation" class="secondary-button" data-i18n="foundNation">Fundar micronação</button>
+          <label for="flag-url" data-i18n="flagUrl">URL ou SVG da bandeira</label>
+          <input id="flag-url" data-i18n-placeholder="flagPlaceholder">
+          <div class="flag-generator">
+            <label for="flag-color-one" data-i18n="flagColors">Gerador de bandeira</label>
+            <div class="flag-colors">
+              <select id="flag-color-one" aria-label="Primary flag color"><option value="#71884f" data-i18n="green">Verde</option><option value="#315b82" data-i18n="blue">Azul</option><option value="#8c3d3d" data-i18n="red">Vermelho</option><option value="#d4c37b" data-i18n="gold">Dourado</option></select>
+              <select id="flag-color-two" aria-label="Secondary flag color"><option value="#252722" data-i18n="charcoal">Carvão</option><option value="#e7e5df" data-i18n="ivory">Marfim</option><option value="#315b82" data-i18n="blue">Azul</option><option value="#8c3d3d" data-i18n="red">Vermelho</option></select>
+            </div>
+            <button id="generate-flag" class="secondary-button" type="button" data-i18n="generateFlag">Gerar SVG</button>
+            <img id="flag-preview" class="flag-preview is-hidden" alt="Generated flag preview">
+          </div>
+          <button id="save-flag" class="secondary-button" data-i18n="saveFlag">Salvar bandeira</button>
+          <p id="map-message" class="message" role="status" aria-live="polite"></p>
+          <div id="division-list" class="division-list"></div>
+          <p class="attribution" data-i18n="mapAttribution">Map data © OpenStreetMap contributors · OpenFreeMap</p>
+        </aside>
+      </section>
+      <section id="nation-panel" class="game-panel content-panel is-hidden">
+        <h1 data-i18n="government">Governo</h1>
+        <form id="government-form" class="action-form">
+          <label for="government-type" data-i18n="governmentForm">Forma de governo</label>
+          <select id="government-type">
+            <option value="absolute">Governadoria / Monarquia Absoluta / Ditadura</option>
+            <option value="semi_constitutional">Governadoria / Monarquia Semiconstitucional</option>
+            <option value="parliamentary">Governadoria Constitucional Parlamentarista (sem poder moderador)</option>
+            <option value="presidential">República Presidencialista</option>
+            <option value="direct">Democracia Direta / Conselho</option>
+          </select>
+          <button class="primary-button" data-i18n="saveGovernment">Salvar forma de governo</button>
+        </form>
+        <div class="action-grid">
+          <form id="citizenship-form" class="action-form"><h2 data-i18n="citizenship">Cidadania</h2><input name="nationId" type="number" min="1" required data-i18n-placeholder="nationId"><button class="secondary-button" data-i18n="requestCitizenship">Pedir cidadania</button></form>
+          <form id="election-form" class="action-form"><h2 data-i18n="elections">Eleições</h2><input name="office" type="hidden"><button class="secondary-button" data-i18n="startElection">Criar eleição</button><input name="candidateId" type="number" min="1" data-i18n-placeholder="candidateId"><button class="secondary-button" data-i18n="vote">Votar no candidato</button><input name="electionId" type="number" min="1" data-i18n-placeholder="electionId"><button id="close-election" class="secondary-button" type="button" data-i18n="closeElection">Encerrar eleição</button></form>
+          <form id="noConfidence-form" class="action-form"><h2 data-i18n="noConfidence">Voto de desconfiança</h2><button class="secondary-button" data-i18n="voteNoConfidence">Votar para destituir PM</button></form>
+          <form id="coup-form" class="action-form"><h2 data-i18n="coup">Facção e golpe</h2><textarea name="manifesto" maxlength="2000" data-i18n-placeholder="manifesto"></textarea><button class="secondary-button" data-i18n="coupAction">Articular / apoiar golpe</button><input name="factionId" type="number" min="1" data-i18n-placeholder="factionId"><button id="coup-trigger" class="secondary-button" type="button" data-i18n="triggerCoup">Deflagrar golpe</button></form>
+        </div>
+        <div id="pending-memberships" class="action-grid"></div>
+        <div id="election-list" class="technology-list"></div>
+        <div id="resolution-list" class="technology-list"></div>
+        <form id="resolution-form" class="action-form">
+          <h2 data-i18n="directResolution">Proposta de democracia direta</h2>
+          <select name="type"><option value="spend_treasury" data-i18n="spendTreasury">Gasto do tesouro</option><option value="build" data-i18n="build">Construir</option><option value="declare_war" data-i18n="declareWar">Declarar guerra</option></select>
+          <input name="amount" type="number" min="1" data-i18n-placeholder="amount">
+          <input name="provinceId" type="number" min="1" data-i18n-placeholder="provinceId">
+          <select name="kind"><option value="factory" data-i18n="factory">Fábrica</option><option value="laboratory" data-i18n="laboratory">Laboratório</option><option value="barracks" data-i18n="barracks">Quartel</option><option value="fortification" data-i18n="fortification">Fortificação</option></select>
+          <input name="targetNationId" type="number" min="1" data-i18n-placeholder="targetNation">
+          <textarea name="reason" minlength="80" maxlength="3000" data-i18n-placeholder="casusBelli"></textarea>
+          <button class="secondary-button" data-i18n="proposeResolution">Propor decisão</button>
+        </form>
+        <p id="nation-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+      <section id="economy-panel" class="game-panel content-panel is-hidden">
+        <h1 data-i18n="economy">Economia</h1>
+        <p data-i18n="dailyReward">Uma recompensa diária de $1.000.000 pode ser resgatada uma vez por dia.</p>
+        <button id="claim-daily" class="primary-button" data-i18n="claimDaily">Resgatar renda diária</button>
+        <div class="action-grid">
+          <form id="building-form" class="action-form"><h2 data-i18n="buildings">Construções</h2><input name="provinceId" type="number" min="1" required data-i18n-placeholder="provinceId"><select name="kind"><option value="factory" data-i18n="factory">Fábrica</option><option value="laboratory" data-i18n="laboratory">Laboratório</option><option value="barracks" data-i18n="barracks">Quartel</option><option value="fortification" data-i18n="fortification">Fortificação</option></select><button class="secondary-button" data-i18n="build">Construir</button></form>
+          <form id="division-form" class="action-form"><h2 data-i18n="recruitDivision">Recrutar divisão</h2><input name="provinceId" type="number" min="1" required data-i18n-placeholder="provinceId"><input name="name" minlength="2" maxlength="48" required data-i18n-placeholder="divisionName"><button class="secondary-button" data-i18n="recruit">Recrutar ($2.000.000)</button></form>
+        </div>
+        <p id="economy-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+      <section id="technology-panel" class="game-panel content-panel is-hidden">
+        <h1 data-i18n="technology">Tecnologia</h1><p data-i18n="techHint">Pesquisas são financiadas pelo tesouro da micronação.</p>
+        <div id="technology-list" class="technology-list"></div>
+        <p id="technology-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+      <section id="war-panel" class="game-panel content-panel is-hidden">
+        <h1 data-i18n="diplomacy">Diplomacia e conflitos</h1>
+        <form id="war-form" class="action-form"><label for="war-target" data-i18n="targetNation">Nação alvo</label><input id="war-target" name="targetNationId" type="number" min="1" required><label for="war-reason" data-i18n="casusBelli">Justificativa diplomática (avaliada pela IA juíza)</label><textarea id="war-reason" name="reason" minlength="80" maxlength="3000" required></textarea><button class="primary-button" data-i18n="submitCasus">Enviar justificativa</button></form>
+        <div id="war-list" class="war-list"></div>
+        <form id="war-move-form" class="action-form"><h2 data-i18n="warTurn">Turno de guerra</h2><input name="warId" type="number" min="1" required data-i18n-placeholder="warId"><input name="divisionId" type="number" min="1" required data-i18n-placeholder="divisionId"><input name="targetProvinceId" type="number" min="1" required data-i18n-placeholder="provinceId"><select name="action"><option value="move" data-i18n="move">Mover</option><option value="attack" data-i18n="attack">Atacar</option></select><button class="secondary-button" data-i18n="submitMove">Enviar jogada</button></form>
+        <p id="war-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+    <footer class="footer"><span>MICRONATIONS OF A WORLD</span><span>GPL-3.0 · ZERO ADS · ZERO PAY-TO-WIN</span></footer>
   </body>
 </html>

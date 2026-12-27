@@ -1,0 +1,14 @@
+name = "micronations-api"
+main = "src/index.js"
+compatibility_date = "2026-12-27"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "micronations"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+SESSION_DAYS = "30"
+MAX_SERVER_PLAYERS = "500"
+GEMINI_MODEL = "gemini-2.5-flash"
