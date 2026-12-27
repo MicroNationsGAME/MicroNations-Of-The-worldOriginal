@@ -2,8 +2,8 @@
 
 const MAX_COUNTRY_AREA_KM2 = 2_000_000;
 const STORAGE_KEY = "micronations.territory.v1";
-const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png";
-const TILE_ATTRIBUTION = '&copy; <a href="https://carto.com/attributions">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+const TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const TILE_ATTRIBUTION = "Tiles &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community";
 const MODE_COUNTRY = "country";
 const MODE_PROVINCE = "province";
 
@@ -348,7 +348,6 @@ function initialize() {
 
   L.control.zoom({ position: "topright" }).addTo(map);
   L.tileLayer(TILE_URL, {
-    subdomains: "abcd",
     minZoom: 2,
     maxZoom: 19,
     attribution: TILE_ATTRIBUTION,
