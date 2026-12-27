@@ -1,6 +1,6 @@
 # Micronations of a World
 
-GPL-3.0, multiplayer micronation strategy game. The browser client is static and keyless; the Cloudflare Worker owns authentication and game rules, and D1 persists game state. There are no ads, bots, guest accounts, or seeded sample nations/provinces.
+MCG-I, multiplayer micronation strategy game. The browser client is static and keyless; the Cloudflare Worker owns authentication and game rules, and D1 persists game state. There are no ads, bots, guest accounts, or seeded sample nations/provinces.
 
 ## Architecture
 
