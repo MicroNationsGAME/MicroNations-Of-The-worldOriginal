@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#161512">
+    <title>Micronationsofaworld</title>
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="./style.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <main class="login-screen" id="login-screen">
+      <section class="login-card" aria-labelledby="login-title">
+        <div class="brand-mark" aria-hidden="true">M</div>
+        <p class="eyebrow">ESTRATÉGIA • DIPLOMACIA • TERRITÓRIO</p>
+        <h1 id="login-title">Micronations<span>ofaworld</span></h1>
+        <p class="intro">Seu próximo capítulo começa no mapa.</p>
+
+        <form id="login-form">
+          <label for="player-name">Nome</label>
+          <input id="player-name" name="name" autocomplete="username" maxlength="32" required placeholder="Como devemos chamar você?">
+          <label for="player-password">Senha</label>
+          <input id="player-password" name="password" type="password" autocomplete="current-password" required placeholder="Sua senha">
+
+          <div class="server-heading">
+            <label for="server-select">Servidor</label>
+            <button class="text-button" id="rename-server" type="button">Renomear</button>
+          </div>
+          <div class="server-picker">
+            <select id="server-select" aria-label="Selecionar servidor"></select>
+            <button class="icon-button" id="add-server" type="button" aria-label="Adicionar servidor" title="Adicionar servidor">+</button>
+          </div>
+          <p class="server-hint">Servidores e nomes ficam salvos apenas neste navegador.</p>
+
+          <button class="primary-button login-submit" type="submit">Entrar no mundo <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="notice" id="login-notice" role="status" aria-live="polite"></p>
+        <p class="login-footnote">Modo de demonstração disponível. Suas credenciais não são salvas.</p>
+      </section>
+      <div class="login-footer"><span class="status-dot"></span> UM MUNDO, INFINITAS NAÇÕES</div>
+    </main>
+
+    <main class="game-screen is-hidden" id="game-screen">
+      <header class="topbar">
+        <a class="game-brand" href="#" aria-label="Micronations of a world">
+          <span class="brand-mark brand-mark-small" aria-hidden="true">M</span>
+          <span>MICRONATIONS<span class="brand-muted">OF A WORLD</span></span>
+        </a>
+        <div class="world-status"><span class="status-dot"></span><span id="active-server">#MW-001</span><span class="status-divider">/</span><span>ONLINE</span></div>
+        <div class="player-controls">
+          <span class="player-name" id="active-player"></span>
+          <button class="icon-button logout-button" id="logout-button" type="button" title="Sair" aria-label="Sair">↗</button>
+        </div>
+      </header>
+
+      <section class="stats-bar" aria-label="Status da nação">
+        <div class="stat-item">
+          <span class="stat-icon treasury-icon" aria-hidden="true">$</span>
+          <span class="stat-copy"><span class="stat-label">TESOURO</span><strong id="treasury-value">$50.000.000</strong></span>
+        </div>
+        <span class="stat-separator"></span>
+        <div class="stat-item">
+          <span class="stat-icon area-icon" aria-hidden="true">⌖</span>
+          <span class="stat-copy"><span class="stat-label">LIMITE TERRITORIAL</span><strong>2.000.000 <small>km²</small></strong></span>
+        </div>
+        <div class="stats-note"><span class="status-dot"></span> SUA NAÇÃO ESTÁ ESTÁVEL</div>
+      </section>
+
+      <section class="map-section" aria-label="Mapa-múndi">
+        <div id="world-map" role="application" aria-label="Mapa-múndi interativo"></div>
+        <div class="map-caption"><span class="caption-dot"></span> MAPA-MÚNDI <span class="caption-divider">/</span> FRONTEIRAS EM TEMPO REAL</div>
+        <div class="map-legend"><span class="legend-marker"></span> DIVISÃO <span class="legend-divider"></span><span class="legend-health"></span> HP</div>
+        <div class="map-message is-hidden" id="map-message" role="status" aria-live="polite"></div>
+        <div class="division-panel">
+          <div class="panel-heading"><div><p class="eyebrow">PRESENÇA NO TERRITÓRIO</p><h2>Divisões</h2></div><span class="division-count" id="division-count">0</span></div>
+          <div class="division-list" id="division-list"></div>
+          <button class="outline-button" id="center-map" type="button"><span aria-hidden="true">⌖</span> Centralizar mapa</button>
+        </div>
+      </section>
+      <footer class="game-footer"><span>MICRONATIONSOFAWORLD</span><span>SEU MUNDO, SUAS REGRAS.</span></footer>
+    </main>
+  </body>
+</html>
