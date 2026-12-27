@@ -1,281 +1,377 @@
 "use strict";
 
-const API_URL = "/api";
-const SERVER_STORAGE_KEY = "micronations.servers";
-const DEFAULT_SERVERS = [{ id: "MW-001", name: "#MW-001" }];
-const DEMO_DIVISIONS = [
-  { id: "division-1", name: "Guarda Central", lat: 48.8566, lng: 2.3522, hp: 92, strength: 1240 },
-  { id: "division-2", name: "Legião do Norte", lat: 40.7128, lng: -74.006, hp: 76, strength: 980 },
-  { id: "division-3", name: "Comando Oriental", lat: 35.6762, lng: 139.6503, hp: 100, strength: 1560 }
-];
+const MAX_COUNTRY_AREA_KM2 = 2_000_000;
+const STORAGE_KEY = "micronations.territory.v1";
+const TILE_URL = "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png";
+const TILE_ATTRIBUTION = '&copy; <a href="https://carto.com/attributions">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+const MODE_COUNTRY = "country";
+const MODE_PROVINCE = "province";
 
-const loginScreen = document.querySelector("#login-screen");
-const gameScreen = document.querySelector("#game-screen");
-const loginForm = document.querySelector("#login-form");
-const loginNotice = document.querySelector("#login-notice");
-const serverSelect = document.querySelector("#server-select");
-const mapMessage = document.querySelector("#map-message");
-const divisionList = document.querySelector("#division-list");
+const mapElement = document.querySelector("#world-map");
+const modeToggle = document.querySelector("#mode-toggle");
+const modeLabel = document.querySelector("#mode-label");
+const modeDescription = document.querySelector("#mode-description");
+const drawButton = document.querySelector("#draw-polygon");
+const drawLabel = document.querySelector("#draw-label");
+const drawHelp = document.querySelector("#draw-help");
+const statusMessage = document.querySelector("#status-message");
+const resetButton = document.querySelector("#reset-map");
+const currentAreaValue = document.querySelector("#current-area");
+const provinceCountValue = document.querySelector("#province-count");
+const provinceLimitValue = document.querySelector("#province-limit");
+
 let map;
-let divisionLayer;
-let mapInitialized = false;
+let territoryLayers;
+let countryFeature = null;
+let countryLayer = null;
+let countryAreaKm2 = 0;
+let provinces = [];
+let mode = MODE_COUNTRY;
+let activeDrawHandler = null;
 
-function readServers() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SERVER_STORAGE_KEY));
-    if (Array.isArray(saved) && saved.length > 0 && saved.every((server) =>
-      server && typeof server.id === "string" && typeof server.name === "string"
-    )) {
-      return saved;
-    }
-  } catch (error) {
-    console.warn("Não foi possível ler os servidores salvos.", error);
+const areaFormatter = new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0
+});
+
+function setStatus(message, type = "") {
+  statusMessage.textContent = message;
+  if (type) statusMessage.dataset.type = type;
+  else delete statusMessage.dataset.type;
+}
+
+function allowedProvinceCount(areaKm2 = countryAreaKm2) {
+  return Math.min(MAX_COUNTRY_AREA_KM2, Math.floor(areaKm2 + 1e-8));
+}
+
+function updateHud() {
+  currentAreaValue.textContent = areaFormatter.format(countryAreaKm2);
+  provinceCountValue.textContent = String(provinces.length);
+  provinceLimitValue.textContent = String(allowedProvinceCount());
+  resetButton.disabled = !countryFeature;
+}
+
+function updateModeUi() {
+  const isCountryMode = mode === MODE_COUNTRY;
+  modeLabel.textContent = isCountryMode ? "Desenhar País" : "Dividir Província";
+  modeToggle.setAttribute("aria-pressed", String(!isCountryMode));
+  modeDescription.textContent = isCountryMode
+    ? "Delimite o contorno do seu país no mapa."
+    : "Desenhe províncias dentro do contorno do seu país.";
+  drawHelp.textContent = isCountryMode
+    ? "Use o mapa para marcar cada ponto. Feche o polígono para concluir."
+    : "Cada província deve ficar dentro do país e respeitar o limite permitido.";
+
+  if (mode === MODE_PROVINCE && !countryFeature) {
+    drawButton.disabled = true;
+    drawHelp.textContent = "Desenhe primeiro o contorno do seu país.";
+  } else if (mode === MODE_PROVINCE && provinces.length >= allowedProvinceCount()) {
+    drawButton.disabled = true;
+    drawHelp.textContent = "Limite de províncias atingido para a área atual.";
+  } else {
+    drawButton.disabled = false;
   }
-  return DEFAULT_SERVERS.map((server) => ({ ...server }));
 }
 
-let servers = readServers();
-
-function saveServers() {
-  localStorage.setItem(SERVER_STORAGE_KEY, JSON.stringify(servers));
+function featureArea(feature) {
+  if (!window.turf || typeof turf.area !== "function") {
+    throw new Error("Turf.js não carregou. Verifique sua conexão e recarregue a página.");
+  }
+  return turf.area(feature) / 1_000_000;
 }
 
-function renderServers(selectedId) {
-  serverSelect.replaceChildren();
-  servers.forEach((server) => {
-    const option = document.createElement("option");
-    option.value = server.id;
-    option.textContent = server.name;
-    serverSelect.append(option);
+function isPolygonFeature(feature) {
+  return feature?.type === "Feature" &&
+    (feature.geometry?.type === "Polygon" || feature.geometry?.type === "MultiPolygon");
+}
+
+function provinceIsInsideCountry(feature) {
+  return isPolygonFeature(feature) &&
+    isPolygonFeature(countryFeature) &&
+    turf.booleanWithin(feature, countryFeature);
+}
+
+function overlapsProvince(feature, existingProvinces = provinces) {
+  return existingProvinces.some((province) => {
+    const intersection = turf.intersect(turf.featureCollection([feature, province.feature]));
+    return intersection && featureArea(intersection) > 0.000001;
   });
-  if (selectedId && servers.some((server) => server.id === selectedId)) {
-    serverSelect.value = selectedId;
-  }
 }
 
-function setLoginNotice(message, type) {
-  loginNotice.textContent = message;
-  if (type) loginNotice.dataset.type = type;
-  else delete loginNotice.dataset.type;
+function featureStyle(kind) {
+  return kind === MODE_COUNTRY
+    ? { color: "#b6d582", weight: 2, opacity: 0.95, fillColor: "#91ad61", fillOpacity: 0.2 }
+    : { color: "#d0d7b7", weight: 1.5, opacity: 0.95, fillColor: "#b0c087", fillOpacity: 0.3 };
 }
 
-function setMapMessage(message, type) {
-  mapMessage.textContent = message;
-  mapMessage.classList.remove("is-hidden");
-  if (type) mapMessage.dataset.type = type;
-  else delete mapMessage.dataset.type;
+function renderFeature(feature, kind) {
+  const layer = L.geoJSON(feature, { style: featureStyle(kind) });
+  territoryLayers.addLayer(layer);
+  return layer;
 }
 
-async function apiRequest(path, options = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers
-    }
-  });
-  if (!response.ok) {
-    const error = new Error(`A API respondeu com status ${response.status}.`);
-    error.status = response.status;
-    throw error;
-  }
-  if (response.status === 204) return null;
-  return response.json();
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[character]);
-}
-
-function normalizeDivision(division, index) {
-  if (!division || typeof division.name !== "string") return null;
-  const lat = Number(division.lat ?? division.latitude);
-  const lng = Number(division.lng ?? division.longitude);
-  const hp = Number(division.hp ?? division.health);
-  const strength = Number(division.strength);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(hp) || !Number.isFinite(strength)) return null;
-  return {
-    id: String(division.id ?? `division-${index + 1}`),
-    name: division.name,
-    lat: Math.max(-90, Math.min(90, lat)),
-    lng: Math.max(-180, Math.min(180, lng)),
-    hp: Math.max(0, Math.min(100, hp)),
-    strength: Math.max(0, strength)
+function persistTerritory() {
+  const state = {
+    country: countryFeature,
+    provinces: provinces.map((province) => province.feature)
   };
-}
-
-function renderDivisions(divisions) {
-  divisionLayer.clearLayers();
-  divisionList.replaceChildren();
-  document.querySelector("#division-count").textContent = String(divisions.length);
-
-  divisions.forEach((division, index) => {
-    const safeName = escapeHtml(division.name);
-    const formattedStrength = division.strength.toLocaleString("pt-BR");
-    const icon = L.divIcon({
-      className: "",
-      html: `<div class="division-marker-wrap"><span class="division-marker" aria-hidden="true">${index + 1}</span><span class="division-map-card"><span class="division-map-name">${safeName}</span><span class="division-map-strength">FOR ${formattedStrength} · ${division.hp}% HP</span><span class="division-map-hp-track"><span style="width:${division.hp}%"></span></span></span></div>`,
-      iconSize: [178, 54],
-      iconAnchor: [12, 27]
-    });
-    L.marker([division.lat, division.lng], { icon })
-      .bindPopup(`<div class="popup-title">${safeName}</div><div class="popup-meta">HP ${division.hp}% · Força ${formattedStrength}</div>`)
-      .addTo(divisionLayer);
-
-    const row = document.createElement("div");
-    row.className = "division-row";
-    row.innerHTML = `<span class="division-title">${safeName}</span><span class="division-strength">FOR ${formattedStrength}</span><span class="hp-line"><span>HP</span><span class="hp-track"><span class="hp-fill${division.hp < 35 ? " is-low" : ""}" style="width:${division.hp}%"></span></span><span>${division.hp}%</span></span>`;
-    divisionList.append(row);
-  });
-}
-
-async function loadProvinces() {
   try {
-    const response = await fetch("./provincias.json");
-    if (!response.ok) throw new Error(`provincias.json respondeu com status ${response.status}.`);
-    const geojson = await response.json();
-    if (!geojson || !Array.isArray(geojson.features)) {
-      throw new Error("provincias.json não contém uma coleção GeoJSON válida.");
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (error) {
+    console.error("Não foi possível salvar o território neste navegador.", error);
+    setStatus("O território está no mapa, mas não pôde ser salvo neste navegador.", "error");
+  }
+}
+
+function restoreTerritory() {
+  let saved;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    saved = JSON.parse(raw);
+  } catch (error) {
+    console.error("Não foi possível ler o território salvo.", error);
+    setStatus("Os dados salvos estão inválidos e não foram carregados.", "error");
+    return;
+  }
+
+  try {
+    if (!saved || !Array.isArray(saved.provinces)) {
+      throw new Error("O formato do território salvo é inválido.");
     }
-    L.geoJSON(geojson, {
-      style: {
-        color: "#87936f",
-        weight: 0.6,
-        opacity: 0.6,
-        fillColor: "#87936f",
-        fillOpacity: 0.08
-      },
-      onEachFeature(feature, layer) {
-        const name = feature.properties?.name ?? feature.properties?.NAME;
-        if (name) layer.bindTooltip(String(name), { sticky: true });
+    if (!saved.country && saved.provinces.length) {
+      throw new Error("Há províncias salvas sem um país.");
+    }
+    if (!saved.country) return;
+    if (!isPolygonFeature(saved.country)) throw new Error("O país salvo não é um polígono válido.");
+
+    const restoredArea = featureArea(saved.country);
+    if (!Number.isFinite(restoredArea) || restoredArea <= 0 || restoredArea > MAX_COUNTRY_AREA_KM2) {
+      throw new Error("A área do país salvo excede o limite permitido ou é inválida.");
+    }
+    if (saved.provinces.length > allowedProvinceCount(restoredArea)) {
+      throw new Error("O território salvo contém mais províncias que o permitido.");
+    }
+
+    countryFeature = saved.country;
+    countryAreaKm2 = restoredArea;
+    countryLayer = renderFeature(countryFeature, MODE_COUNTRY);
+
+    saved.provinces.forEach((feature, index) => {
+      if (!provinceIsInsideCountry(feature)) {
+        throw new Error("Uma província salva não está dentro do país.");
       }
-    }).addTo(map);
-  } catch (error) {
-    console.warn("Não foi possível carregar provincias.json.", error);
-    setMapMessage("Não foi possível carregar provincias.json. O mapa-base continua disponível.", "error");
-  }
-}
-
-async function loadDivisions(serverId) {
-  try {
-    const data = await apiRequest(`/divisions?server_id=${encodeURIComponent(serverId)}`);
-    if (!Array.isArray(data)) throw new Error("A API retornou uma lista de divisões inválida.");
-    const divisions = data.map(normalizeDivision).filter(Boolean);
-    if (divisions.length !== data.length) throw new Error("A API retornou divisões com dados incompletos.");
-    renderDivisions(divisions);
-  } catch (error) {
-    console.warn("API de divisões indisponível; usando dados de demonstração.", error);
-    renderDivisions(DEMO_DIVISIONS);
-    setMapMessage("API indisponível: divisões de demonstração estão sendo exibidas.", "error");
-  }
-}
-
-function initializeMap() {
-  if (mapInitialized) {
-    map.invalidateSize();
-    return;
-  }
-  map = L.map("world-map", { minZoom: 2, worldCopyJump: true }).setView([20, 5], 2);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 7,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  }).addTo(map);
-  divisionLayer = L.layerGroup().addTo(map);
-  mapInitialized = true;
-  loadProvinces();
-}
-
-function openGame(name, serverId) {
-  loginScreen.classList.add("is-hidden");
-  gameScreen.classList.remove("is-hidden");
-  document.querySelector("#active-player").textContent = name;
-  const server = servers.find((item) => item.id === serverId);
-  document.querySelector("#active-server").textContent = server ? server.name : `#${serverId}`;
-  initializeMap();
-  loadDivisions(serverId);
-  window.setTimeout(() => map.invalidateSize(), 100);
-}
-
-document.querySelector("#add-server").addEventListener("click", () => {
-  const next = servers.reduce((max, server) => {
-    const match = server.id.match(/^MW-(\d+)$/);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0) + 1;
-  const id = `MW-${String(next).padStart(3, "0")}`;
-  servers.push({ id, name: `#${id}` });
-  saveServers();
-  renderServers(id);
-});
-
-document.querySelector("#rename-server").addEventListener("click", () => {
-  const server = servers.find((item) => item.id === serverSelect.value);
-  if (!server) return;
-  const name = window.prompt("Novo nome local para este servidor:", server.name);
-  if (name === null) return;
-  const trimmedName = name.trim();
-  if (!trimmedName) {
-    setLoginNotice("O nome do servidor não pode ficar vazio.", "error");
-    return;
-  }
-  server.name = trimmedName.slice(0, 48);
-  saveServers();
-  renderServers(server.id);
-  setLoginNotice("Nome do servidor atualizado neste navegador.", "success");
-});
-
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const formData = new FormData(loginForm);
-  const name = String(formData.get("name") ?? "").trim();
-  const password = String(formData.get("password") ?? "");
-  const serverId = serverSelect.value;
-  const submitButton = loginForm.querySelector('button[type="submit"]');
-  if (!name || !password || !serverId) {
-    setLoginNotice("Informe nome, senha e servidor para continuar.", "error");
-    return;
-  }
-
-  submitButton.disabled = true;
-  submitButton.textContent = "Conectando...";
-  setLoginNotice("");
-  let notice = "";
-  try {
-    await apiRequest("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ name, password, server_id: serverId })
+      if (overlapsProvince(feature)) {
+        throw new Error("As províncias salvas não podem se sobrepor.");
+      }
+      const areaKm2 = featureArea(feature);
+      if (!Number.isFinite(areaKm2) || areaKm2 <= 0) {
+        throw new Error("Uma província salva tem área inválida.");
+      }
+      provinces.push({
+        feature,
+        layer: renderFeature(feature, MODE_PROVINCE),
+        areaKm2,
+        name: `Província ${index + 1}`
+      });
     });
+
+    mode = MODE_PROVINCE;
+    setStatus("Território salvo carregado neste navegador.", "success");
   } catch (error) {
-    console.warn("Login via API indisponível; iniciando modo de demonstração.", error);
-    if (error.status === 401 || error.status === 403) {
-      setLoginNotice("Nome ou senha inválidos.", "error");
+    console.error("Os dados do território salvo não passaram pela validação.", error);
+    countryFeature = null;
+    countryLayer = null;
+    countryAreaKm2 = 0;
+    provinces = [];
+    territoryLayers.clearLayers();
+    setStatus(error.message, "error");
+  }
+}
+
+function stopDrawing() {
+  if (activeDrawHandler) {
+    activeDrawHandler.disable();
+    activeDrawHandler = null;
+  }
+  drawButton.classList.remove("is-active");
+  drawLabel.textContent = "Começar desenho";
+  modeToggle.disabled = false;
+  updateModeUi();
+}
+
+function startDrawing() {
+  if (activeDrawHandler) {
+    stopDrawing();
+    setStatus("Desenho cancelado.");
+    return;
+  }
+  if (mode === MODE_COUNTRY && countryFeature) {
+    setStatus("Um país já foi desenhado. Limpe o mapa para criar outro.", "error");
+    return;
+  }
+  if (mode === MODE_PROVINCE && !countryFeature) {
+    setStatus("Desenhe primeiro o contorno do seu país.", "error");
+    return;
+  }
+  if (mode === MODE_PROVINCE && provinces.length >= allowedProvinceCount()) {
+    setStatus("O limite de províncias para a área atual foi atingido.", "error");
+    updateModeUi();
+    return;
+  }
+
+  activeDrawHandler = new L.Draw.Polygon(map, {
+    allowIntersection: false,
+    showArea: true,
+    metric: true,
+    repeatMode: false,
+    shapeOptions: featureStyle(mode)
+  });
+  activeDrawHandler.enable();
+  drawButton.classList.add("is-active");
+  drawLabel.textContent = "Cancelar desenho";
+  modeToggle.disabled = true;
+  setStatus(mode === MODE_COUNTRY
+    ? "Desenhando país. Feche o polígono para confirmar."
+    : "Desenhando província. O contorno precisa ficar dentro do país.");
+}
+
+function handleCreated(event) {
+  activeDrawHandler = null;
+  drawButton.classList.remove("is-active");
+  drawLabel.textContent = "Começar desenho";
+  modeToggle.disabled = false;
+
+  const feature = event.layer.toGeoJSON();
+  if (!isPolygonFeature(feature)) {
+    setStatus("O desenho não gerou um polígono válido.", "error");
+    updateModeUi();
+    return;
+  }
+
+  try {
+    const areaKm2 = featureArea(feature);
+    if (!Number.isFinite(areaKm2) || areaKm2 <= 0) {
+      setStatus("O polígono precisa ter uma área maior que zero.", "error");
+      updateModeUi();
       return;
     }
-    notice = "API indisponível; você entrou no modo de demonstração.";
-  } finally {
-    submitButton.disabled = false;
-    submitButton.innerHTML = 'Entrar no mundo <span aria-hidden="true">→</span>';
+
+    if (mode === MODE_COUNTRY) {
+      if (areaKm2 > MAX_COUNTRY_AREA_KM2) {
+        setStatus(`País acima do limite de ${areaFormatter.format(MAX_COUNTRY_AREA_KM2)} km².`, "error");
+        updateModeUi();
+        return;
+      }
+      countryFeature = feature;
+      countryFeature.properties = { kind: MODE_COUNTRY };
+      countryAreaKm2 = areaKm2;
+      countryLayer = renderFeature(countryFeature, MODE_COUNTRY);
+      mode = MODE_PROVINCE;
+      setStatus("País criado. Agora você pode dividir o território em províncias.", "success");
+    } else {
+      if (!provinceIsInsideCountry(feature)) {
+        setStatus("A província precisa ficar inteiramente dentro do seu país.", "error");
+        updateModeUi();
+        return;
+      }
+      if (overlapsProvince(feature)) {
+        setStatus("A província não pode se sobrepor a outra província.", "error");
+        updateModeUi();
+        return;
+      }
+      const maxProvinces = allowedProvinceCount();
+      if (provinces.length >= maxProvinces) {
+        setStatus("O limite de províncias para a área atual foi atingido.", "error");
+        updateModeUi();
+        return;
+      }
+
+      feature.properties = { kind: MODE_PROVINCE, index: provinces.length + 1 };
+      const provinceLayer = renderFeature(feature, MODE_PROVINCE);
+      provinces.push({
+        feature,
+        layer: provinceLayer,
+        areaKm2,
+        name: `Província ${provinces.length + 1}`
+      });
+      setStatus(`Província criada: ${areaFormatter.format(areaKm2)} km².`, "success");
+    }
+
+    updateHud();
+    updateModeUi();
+    persistTerritory();
+  } catch (error) {
+    console.error("Não foi possível validar o desenho.", error);
+    setStatus(error.message || "Não foi possível validar o desenho.", "error");
+    updateModeUi();
+  }
+}
+
+function resetTerritory() {
+  if (!countryFeature) return;
+  if (!window.confirm("Apagar o país e todas as províncias deste navegador?")) return;
+  stopDrawing();
+  territoryLayers.clearLayers();
+  countryFeature = null;
+  countryLayer = null;
+  countryAreaKm2 = 0;
+  provinces = [];
+  mode = MODE_COUNTRY;
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    console.error("Não foi possível remover o território salvo.", error);
+    setStatus("Mapa limpo, mas não foi possível apagar os dados salvos neste navegador.", "error");
+  }
+  updateHud();
+  updateModeUi();
+  if (statusMessage.dataset.type !== "error") {
+    setStatus("Mapa limpo. Desenhe seu país para começar.");
+  }
+}
+
+function initialize() {
+  if (!window.L || !L.Draw || !window.turf) {
+    setStatus("Leaflet, Leaflet.draw e Turf.js são necessários. Verifique a conexão e recarregue.", "error");
+    drawButton.disabled = true;
+    modeToggle.disabled = true;
+    return;
   }
 
-  openGame(name, serverId);
-  if (notice) setMapMessage(notice, "error");
-});
+  map = L.map(mapElement, {
+    minZoom: 2,
+    maxZoom: 19,
+    worldCopyJump: true,
+    zoomControl: false
+  }).setView([18, 0], 2);
 
-document.querySelector("#logout-button").addEventListener("click", () => {
-  gameScreen.classList.add("is-hidden");
-  loginScreen.classList.remove("is-hidden");
-  loginForm.reset();
-  setLoginNotice("");
-});
+  L.control.zoom({ position: "topright" }).addTo(map);
+  L.tileLayer(TILE_URL, {
+    subdomains: "abcd",
+    minZoom: 2,
+    maxZoom: 19,
+    attribution: TILE_ATTRIBUTION,
+    tileSize: 256
+  }).addTo(map);
 
-document.querySelector("#center-map").addEventListener("click", () => {
-  if (map) map.setView([20, 5], 2);
-});
+  territoryLayers = L.featureGroup().addTo(map);
+  map.on(L.Draw.Event.CREATED, handleCreated);
 
-renderServers();
+  modeToggle.addEventListener("click", () => {
+    mode = mode === MODE_COUNTRY ? MODE_PROVINCE : MODE_COUNTRY;
+    updateModeUi();
+    setStatus(mode === MODE_COUNTRY
+      ? "Modo de desenho de país selecionado."
+      : "Modo de divisão em províncias selecionado.");
+  });
+  drawButton.addEventListener("click", startDrawing);
+  resetButton.addEventListener("click", resetTerritory);
+
+  restoreTerritory();
+  updateHud();
+  updateModeUi();
+  window.setTimeout(() => map.invalidateSize(), 0);
+}
+
+initialize();
