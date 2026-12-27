@@ -1,12 +1,12 @@
-name = "micronations-api"
+name = "micronations-of-the-worldoriginal"
 main = "src/index.js"
-compatibility_date = "2026-12-27"
-workers_dev = true
+compatibility_date = "2026-01-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "micronations"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "micronations-db"
+database_id = "d89d1c27-8ae1-43a2-ab68-35edf47c35be"
+
 
 [vars]
 SESSION_DAYS = "30"
