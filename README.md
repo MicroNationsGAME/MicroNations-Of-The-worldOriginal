@@ -1,6 +1,6 @@
 # Micronations of a World
 
-MCG-I, multiplayer micronation strategy game. The browser client is static and keyless; the Cloudflare Worker owns authentication and game rules, and D1 persists game state. There are no ads, bots, guest accounts, or seeded sample nations/provinces.
+GPULI-I, multiplayer micronation strategy game. The browser client is static and keyless; the Cloudflare Worker owns authentication and game rules, and D1 persists game state. There are no ads, bots, guest accounts, or seeded sample nations/provinces.
 
 ## Architecture
 
