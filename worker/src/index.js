@@ -70,11 +70,9 @@ function normalizedName(name) {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
-  const allowed = origin && (
-    origin === "https://github.io" ||
-    /^https:\/\/[a-z0-9-]+\.github\.io$/i.test(origin) ||
-    origin === env.ALLOWED_ORIGIN ||
-    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)
+  const allowed = origin !== null && (
+    origin === "https://micronationsgame.github.io" ||
+    (typeof env.ALLOWED_ORIGIN === "string" && origin === env.ALLOWED_ORIGIN)
   );
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
