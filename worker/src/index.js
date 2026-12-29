@@ -577,12 +577,14 @@ async function handleApi(request, env, url) {
 
   const publicFlag = path.match(/^\/api\/flags\/(\d+)\/(\d+)\/([A-Za-z0-9_-]{16,40})$/);
   if (publicFlag && method === "GET") {
-    if (!env.FLAGS_BUCKET) fail(503, "flag_storage_not_configured");
-    const object = await env.FLAGS_BUCKET.get(`flags/${publicFlag[1]}/${publicFlag[2]}/${publicFlag[3]}`);
-    if (!object) fail(404, "flag_not_found");
-    return new Response(object.body, {
+    const flag = await env.DB.prepare(
+      "SELECT content_type, image_data FROM nation_flags WHERE server_id = ? AND nation_id = ? AND token = ?"
+    ).bind(Number(publicFlag[1]), Number(publicFlag[2]), publicFlag[3]).first();
+    if (!flag) fail(404, "flag_not_found");
+    const bytes = flag.image_data instanceof Uint8Array ? flag.image_data : new Uint8Array(flag.image_data);
+    return new Response(bytes, {
       headers: {
-        "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+        "Content-Type": flag.content_type,
         "Cache-Control": "public, max-age=3600",
         "X-Content-Type-Options": "nosniff"
       }
@@ -787,23 +789,29 @@ async function handleApi(request, env, url) {
     const body = await readJson(request, 2200000);
     let flagSvg = null;
     let flagUrl = null;
+    let imageToken = null;
+    let imageBytes = null;
+    let imageContentType = null;
     if (typeof body.svg === "string" && body.svg.trim()) flagSvg = sanitizeSvg(body.svg.trim());
     else if (typeof body.imageData === "string") {
-      if (!env.FLAGS_BUCKET) fail(503, "flag_storage_not_configured");
       const imageMatch = body.imageData.match(/^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/);
-      if (!imageMatch || imageMatch[2].length > 1900000) fail(400, "invalid_flag_image");
-      let bytes;
+      if (!imageMatch) fail(400, "invalid_flag_image");
+      if (imageMatch[2].length > 1900000) fail(413, "flag_image_too_large");
       try {
-        bytes = Uint8Array.from(atob(imageMatch[2]), (character) => character.charCodeAt(0));
+        imageBytes = Uint8Array.from(atob(imageMatch[2]), (character) => character.charCodeAt(0));
       } catch {
         fail(400, "invalid_flag_image");
       }
-      const contentType = imageMatch[1].toLowerCase();
-      if (bytes.byteLength > 1400000) fail(413, "flag_image_too_large");
-      if (contentType === "image/svg+xml") sanitizeSvg(new TextDecoder().decode(bytes));
-      const objectKey = `flags/${user.active_server_id}/${nationId}/${randomToken(18)}`;
-      await env.FLAGS_BUCKET.put(objectKey, bytes, { httpMetadata: { contentType } });
-      flagUrl = `${url.origin}/api/${objectKey}`;
+      imageContentType = imageMatch[1].toLowerCase();
+      if (imageContentType === "image/svg+xml") {
+        flagSvg = sanitizeSvg(new TextDecoder().decode(imageBytes));
+        imageBytes = null;
+      } else if (imageBytes.byteLength > 1400000) {
+        fail(413, "flag_image_too_large");
+      } else {
+        imageToken = randomToken(18);
+        flagUrl = `${url.origin}/api/flags/${user.active_server_id}/${nationId}/${imageToken}`;
+      }
     } else if (typeof body.url === "string" && body.url.trim()) {
       try {
         const parsed = new URL(body.url);
@@ -813,8 +821,17 @@ async function handleApi(request, env, url) {
         fail(400, "invalid_flag_url");
       }
     } else fail(400, "flag_required");
-    await env.DB.prepare("UPDATE nations SET flag_svg = ?, flag_url = ? WHERE id = ?")
-      .bind(flagSvg, flagUrl, nationId).run();
+    const statements = [
+      env.DB.prepare("DELETE FROM nation_flags WHERE nation_id = ?").bind(nationId)
+    ];
+    if (imageBytes && imageToken && imageContentType) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO nation_flags (token, server_id, nation_id, content_type, image_data) VALUES (?, ?, ?, ?, ?)"
+      ).bind(imageToken, user.active_server_id, nationId, imageContentType, imageBytes));
+    }
+    statements.push(env.DB.prepare("UPDATE nations SET flag_svg = ?, flag_url = ? WHERE id = ?")
+      .bind(flagSvg, flagUrl, nationId));
+    await env.DB.batch(statements);
     await recordAudit(env, user, "flag_updated", nationId);
     return json({ ok: true });
   }

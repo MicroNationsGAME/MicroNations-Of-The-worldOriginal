@@ -7,10 +7,6 @@ binding = "DB"
 database_name = "micronations-db"
 database_id = "d89d1c27-8ae1-43a2-ab68-35edf47c35be"
 
-[[r2_buckets]]
-binding = "FLAGS_BUCKET"
-bucket_name = "micronations-flags"
-
 [vars]
 SESSION_DAYS = "30"
 MAX_SERVER_PLAYERS = "500"
