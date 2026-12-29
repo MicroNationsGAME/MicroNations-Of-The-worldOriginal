@@ -3,14 +3,15 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS servers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT 'Mundo principal',
+  server_type TEXT NOT NULL DEFAULT 'public' CHECK (server_type IN ('public', 'private', 'test')),
+  owner_user_id INTEGER REFERENCES users(id),
+  invite_token_hash TEXT UNIQUE,
   max_jogadores INTEGER NOT NULL DEFAULT 500 CHECK (max_jogadores > 0),
   player_count INTEGER NOT NULL DEFAULT 0 CHECK (player_count >= 0 AND player_count <= max_jogadores),
   status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'FULL')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
-
-INSERT OR IGNORE INTO servers (id, code, max_jogadores, player_count, status)
-VALUES (1, '#MW-001', 500, 0, 'OPEN');
 
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -22,6 +23,9 @@ CREATE TABLE IF NOT EXISTS users (
   active_server_id INTEGER REFERENCES servers(id),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+INSERT OR IGNORE INTO servers (id, code, max_jogadores, player_count, status)
+VALUES (1, '#MW-001', 500, 0, 'OPEN');
 
 CREATE TABLE IF NOT EXISTS server_memberships (
   server_id INTEGER NOT NULL REFERENCES servers(id),

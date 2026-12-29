@@ -1,6 +1,8 @@
 "use strict";
 
-const API_BASE = String(window.MICRONATIONS_CONFIG?.apiBase || "").replace(/\/+$/, "");
+const API_BASE = String(
+  window.MICRONATIONS_CONFIG?.apiBase || "https://micronations-of-the-worldoriginal.dfmb2012.workers.dev"
+).replace(/\/+$/, "");
 const API_TOKEN_KEY = "micronations.session";
 const LANGUAGE_KEY = "micronations.language";
 const RECENT_SERVERS_KEY = "micronations.recent-servers";
@@ -20,7 +22,7 @@ const I18N = {
     selectedProvince: "PROVÍNCIA SELECIONADA", none: "Nenhuma", claim: "Reivindicar província", foundNation: "Fundar micronação",
     flagUrl: "URL ou SVG da bandeira", saveFlag: "Salvar bandeira", open: "ABERTO", full: "CHEIO", players: "jogadores",
     rename: "Renomear", enter: "Entrar", serverNamePrompt: "Nome local do servidor", noServers: "Nenhum servidor disponível.",
-    apiSetup: "Configure o endereço do Cloudflare Worker em config.js para conectar ao jogo.",
+    apiSetup: "A URL pública do Worker está ausente ou inválida em config.js.",
     governmentForm: "Forma de governo", saveGovernment: "Salvar forma de governo", citizenship: "Cidadania",
     requestCitizenship: "Pedir cidadania", elections: "Eleições", startElection: "Criar eleição",
     vote: "Votar no candidato", noConfidence: "Voto de desconfiança", voteNoConfidence: "Votar para destituir PM",
@@ -32,11 +34,12 @@ const I18N = {
     provinceLoadError: "Não foi possível carregar as províncias. O mapa não contém dados territoriais inventados.",
     noProvinceData: "Ainda não há um conjunto de províncias reais instalado neste servidor.",
     provinceFree: "Província terrestre livre", provinceOccupied: "Esta província já pertence a uma micronação.",
+    provinceOccupiedByNation: "Já reivindicada",
     provinceSea: "Selecione uma província terrestre para reivindicá-la.", createNationFirst: "Fundar uma micronação antes de reivindicar território.",
     nationNamePrompt: "Nome da micronação", claimSuccess: "Província reivindicada. A área foi validada no servidor.",
     flagSaved: "Bandeira salva.", confirmLogout: "Encerrar sua sessão?", sessionExpired: "Sessão expirada. Entre novamente.",
     error: "Erro", loading: "Carregando…", researching: "Pesquisar", researched: "Pesquisada", noNationYet: "Funde uma micronação para começar.",
-    serverSetup: "Cloudflare Worker não configurado. Atualize config.js antes de autenticar.",
+    serverSetup: "A URL pública do Cloudflare Worker está ausente ou inválida em config.js.",
     government_absolute: "Governadoria Absoluta / Monarquia Absoluta / Ditadura",
     government_semi_constitutional: "Governadoria Semiconstitucional / Monarquia Semiconstitucional",
     government_parliamentary: "Governadoria Constitucional Parlamentarista (sem Poder Moderador)",
@@ -72,7 +75,29 @@ const I18N = {
     flagPlaceholder: "HTTPS ou SVG simples", flagColors: "Gerador de bandeira", generateFlag: "Gerar SVG",
     researchPoints: "PESQUISA", green: "Verde", blue: "Azul", red: "Vermelho", gold: "Dourado",
     charcoal: "Carvão", ivory: "Marfim", electionNotOpen: "Nenhuma eleição aberta.",
-    nationId: "ID da micronação", candidates: "candidatos", mapAttribution: "Dados do mapa © colaboradores do OpenStreetMap · OpenFreeMap"
+    nationId: "ID da micronação", mapAttribution: "Dados do mapa © colaboradores do OpenStreetMap · OpenFreeMap",
+    createWorld: "Criar mundo isolado", worldName: "Nome do mundo", privateWorld: "Privado (por convite)",
+    testWorld: "Teste isolado", playerLimit: "Limite de jogadores", joinPrivate: "Entrar com convite",
+    joinWorld: "Entrar no mundo", inviteCode: "Código de convite", serverCreated: "Mundo criado. Guarde e compartilhe este código de convite:",
+    serverTypePublic: "Público", serverTypePrivate: "Privado", serverTypeTest: "Teste isolado",
+    searchNeighborhood: "Pesquisar bairro, distrito ou código", search: "Buscar", noSearchResults: "Nenhum território encontrado neste mundo.",
+    nationDirectory: "Micronações deste mundo", searchNations: "Pesquisar micronação",
+    citizenPending: "Pedido enviado", alreadyCitizen: "Cidadão", importFlag: "Importar bandeira (PNG, JPG, WebP ou SVG)",
+    flagFit: "Ajustar tamanho da imagem", fitContain: "Conter (sem corte)", fitCover: "Preencher (recortar)",
+    serverUnavailable: "O servidor do jogo não respondeu. Verifique se o Cloudflare Worker está implantado.",
+    auth_server_invite_required: "Este mundo privado precisa de um código de convite.",
+    auth_server_full: "Este mundo está cheio.", auth_invalid_server_type: "Tipo de mundo inválido.",
+    auth_server_not_found: "Convite ou mundo não encontrado.", auth_invalid_player_limit: "O limite deve ser de 2 a 500 jogadores.",
+    auth_invalid_server_join: "Escolha um mundo ou use um código de convite, não ambos.",
+    auth_server_creation_limit: "Limite de cinco mundos privados/de teste por conta.",
+    auth_server_id_or_invite_required: "Informe um mundo público ou um código de convite.",
+    auth_invalid_search_query: "Digite pelo menos dois caracteres para pesquisar.",
+    auth_already_a_citizen: "Você já é cidadão desta micronação.",
+    auth_citizenship_request_pending: "Seu pedido de cidadania já está pendente.",
+    auth_flag_storage_not_configured: "Armazenamento de bandeiras não está configurado no servidor.",
+    auth_invalid_flag_image: "Arquivo de bandeira inválido.", auth_flag_image_too_large: "A bandeira excede o tamanho máximo.",
+    createServerError: "Não foi possível criar o mundo.",
+    inspirationCredit: "Inspirado por Politics & War · projeto independente, sem afiliação"
   },
   en: {
     language: "Language", offline: "Offline", online: "Online", authEyebrow: "ONE WORLD, PLAYER-BUILT NATIONS",
@@ -86,7 +111,7 @@ const I18N = {
     selectedProvince: "SELECTED PROVINCE", none: "None", claim: "Claim province", foundNation: "Found a micronation",
     flagUrl: "Flag URL or SVG", saveFlag: "Save flag", open: "OPEN", full: "FULL", players: "players",
     rename: "Rename", enter: "Enter", serverNamePrompt: "Local server name", noServers: "No servers available.",
-    apiSetup: "Set your Cloudflare Worker URL in config.js to connect to the game.",
+    apiSetup: "The public Worker URL is missing or invalid in config.js.",
     governmentForm: "Form of government", saveGovernment: "Save government", citizenship: "Citizenship",
     requestCitizenship: "Request citizenship", elections: "Elections", startElection: "Create election",
     vote: "Vote for candidate", noConfidence: "Vote of no confidence", voteNoConfidence: "Vote to remove PM",
@@ -97,12 +122,12 @@ const I18N = {
     statusOnline: "online", area: "Area", citizens: "citizens", selectedArea: "km² verified by the server.",
     provinceLoadError: "Could not load provinces. The map contains no invented territory data.",
     noProvinceData: "No real-world province dataset has been installed on this server yet.",
-    provinceFree: "Free land province", provinceOccupied: "This province already belongs to a micronation.",
+    provinceFree: "Free land province", provinceOccupied: "This province already belongs to a micronation.", provinceOccupiedByNation: "Already claimed",
     provinceSea: "Select a land province to claim it.", createNationFirst: "Found a micronation before claiming territory.",
     nationNamePrompt: "Micronation name", claimSuccess: "Province claimed. Its area was verified by the server.",
     flagSaved: "Flag saved.", confirmLogout: "End your session?", sessionExpired: "Session expired. Please log in again.",
     error: "Error", loading: "Loading…", researching: "Research", researched: "Researched", noNationYet: "Found a micronation to get started.",
-    serverSetup: "Cloudflare Worker is not configured. Update config.js before logging in.",
+    serverSetup: "The public Cloudflare Worker URL is missing or invalid in config.js.",
     government_absolute: "Absolute Governorship / Absolute Monarchy / Dictatorship",
     government_semi_constitutional: "Semi-constitutional Governorship / Monarchy",
     government_parliamentary: "Constitutional Parliamentary Governorship (no reserve powers)",
@@ -138,7 +163,29 @@ const I18N = {
     flagPlaceholder: "HTTPS or simple SVG", flagColors: "Flag generator", generateFlag: "Generate SVG",
     researchPoints: "RESEARCH", green: "Green", blue: "Blue", red: "Red", gold: "Gold",
     charcoal: "Charcoal", ivory: "Ivory", electionNotOpen: "No open election.",
-    nationId: "Micronation ID", candidates: "candidates", mapAttribution: "Map data © OpenStreetMap contributors · OpenFreeMap"
+    nationId: "Micronation ID", mapAttribution: "Map data © OpenStreetMap contributors · OpenFreeMap",
+    createWorld: "Create isolated world", worldName: "World name", privateWorld: "Private (invite only)",
+    testWorld: "Isolated test", playerLimit: "Player limit", joinPrivate: "Join with invite",
+    joinWorld: "Join world", inviteCode: "Invite code", serverCreated: "World created. Save and share this invite code:",
+    serverTypePublic: "Public", serverTypePrivate: "Private", serverTypeTest: "Test",
+    searchNeighborhood: "Search neighborhood, district, or code", search: "Search", noSearchResults: "No territory found in this world.",
+    nationDirectory: "Micronations in this world", searchNations: "Search micronations",
+    citizenPending: "Request sent", alreadyCitizen: "Citizen", importFlag: "Import flag (PNG, JPG, WebP, or SVG)",
+    flagFit: "Fit image size", fitContain: "Contain (no crop)", fitCover: "Cover (crop)",
+    serverUnavailable: "The game server did not respond. Check that the Cloudflare Worker is deployed.",
+    auth_server_invite_required: "This private world requires an invite code.",
+    auth_server_full: "This world is full.", auth_invalid_server_type: "Invalid world type.",
+    auth_server_not_found: "Invite or world not found.", auth_invalid_player_limit: "Player limit must be from 2 to 500.",
+    auth_invalid_server_join: "Choose a world or use an invite code, not both.",
+    auth_server_creation_limit: "Limit of five private/test worlds per account.",
+    auth_server_id_or_invite_required: "Select a public world or enter an invite code.",
+    auth_invalid_search_query: "Enter at least two characters to search.",
+    auth_already_a_citizen: "You are already a citizen of this micronation.",
+    auth_citizenship_request_pending: "Your citizenship request is already pending.",
+    auth_flag_storage_not_configured: "Flag storage is not configured on the server.",
+    auth_invalid_flag_image: "Invalid flag image.", auth_flag_image_too_large: "The flag exceeds the size limit.",
+    createServerError: "Could not create the world.",
+    inspirationCredit: "Inspired by Politics & War · independent, unaffiliated project"
   },
   es: {
     language: "Idioma", offline: "Desconectado", online: "Conectado", authEyebrow: "UN MUNDO, NACIONES CREADAS POR JUGADORES",
@@ -152,7 +199,7 @@ const I18N = {
     selectedProvince: "PROVINCIA SELECCIONADA", none: "Ninguna", claim: "Reclamar provincia", foundNation: "Fundar micronación",
     flagUrl: "URL o SVG de la bandera", saveFlag: "Guardar bandera", open: "ABIERTO", full: "LLENO", players: "jugadores",
     rename: "Renombrar", enter: "Entrar", serverNamePrompt: "Nombre local del servidor", noServers: "No hay servidores disponibles.",
-    apiSetup: "Configura la URL de Cloudflare Worker en config.js para conectarte al juego.",
+    apiSetup: "Falta la URL pública del Worker o no es válida en config.js.",
     governmentForm: "Forma de gobierno", saveGovernment: "Guardar forma de gobierno", citizenship: "Ciudadanía",
     requestCitizenship: "Solicitar ciudadanía", elections: "Elecciones", startElection: "Crear elección",
     vote: "Votar por candidato", noConfidence: "Moción de censura", voteNoConfidence: "Votar para destituir al PM",
@@ -163,12 +210,12 @@ const I18N = {
     statusOnline: "en línea", area: "Área", citizens: "ciudadanos", selectedArea: "km² verificados por el servidor.",
     provinceLoadError: "No se pudieron cargar provincias. El mapa no contiene territorios inventados.",
     noProvinceData: "Este servidor aún no tiene instalado un conjunto de provincias reales.",
-    provinceFree: "Provincia terrestre libre", provinceOccupied: "Esta provincia ya pertenece a una micronación.",
+    provinceFree: "Provincia terrestre libre", provinceOccupied: "Esta provincia ya pertenece a una micronación.", provinceOccupiedByNation: "Ya reclamada",
     provinceSea: "Selecciona una provincia terrestre para reclamarla.", createNationFirst: "Funda una micronación antes de reclamar territorio.",
     nationNamePrompt: "Nombre de la micronación", claimSuccess: "Provincia reclamada. El servidor verificó su área.",
     flagSaved: "Bandera guardada.", confirmLogout: "¿Finalizar sesión?", sessionExpired: "Sesión expirada. Inicia sesión de nuevo.",
     error: "Error", loading: "Cargando…", researching: "Investigar", researched: "Investigada", noNationYet: "Funda una micronación para empezar.",
-    serverSetup: "Cloudflare Worker no está configurado. Actualiza config.js antes de iniciar sesión.",
+    serverSetup: "Falta la URL pública de Cloudflare Worker o no es válida en config.js.",
     government_absolute: "Gobernación Absoluta / Monarquía Absoluta / Dictadura",
     government_semi_constitutional: "Gobernación Semiconstitucional / Monarquía",
     government_parliamentary: "Gobernación Constitucional Parlamentaria (sin poder moderador)",
@@ -204,7 +251,29 @@ const I18N = {
     flagPlaceholder: "HTTPS o SVG sencillo", flagColors: "Generador de banderas", generateFlag: "Generar SVG",
     researchPoints: "INVESTIGACIÓN", green: "Verde", blue: "Azul", red: "Rojo", gold: "Dorado",
     charcoal: "Carbón", ivory: "Marfil", electionNotOpen: "No hay elecciones abiertas.",
-    nationId: "ID de micronación", candidates: "candidatos", mapAttribution: "Datos del mapa © colaboradores de OpenStreetMap · OpenFreeMap"
+    nationId: "ID de micronación", mapAttribution: "Datos del mapa © colaboradores de OpenStreetMap · OpenFreeMap",
+    createWorld: "Crear mundo aislado", worldName: "Nombre del mundo", privateWorld: "Privado (solo con invitación)",
+    testWorld: "Prueba aislada", playerLimit: "Límite de jugadores", joinPrivate: "Entrar con invitación",
+    joinWorld: "Entrar al mundo", inviteCode: "Código de invitación", serverCreated: "Mundo creado. Guarda y comparte este código de invitación:",
+    serverTypePublic: "Público", serverTypePrivate: "Privado", serverTypeTest: "Prueba",
+    searchNeighborhood: "Buscar barrio, distrito o código", search: "Buscar", noSearchResults: "No se encontró territorio en este mundo.",
+    nationDirectory: "Micronaciones de este mundo", searchNations: "Buscar micronaciones",
+    citizenPending: "Solicitud enviada", alreadyCitizen: "Ciudadano", importFlag: "Importar bandera (PNG, JPG, WebP o SVG)",
+    flagFit: "Ajustar tamaño de imagen", fitContain: "Contener (sin recortar)", fitCover: "Cubrir (recortar)",
+    serverUnavailable: "El servidor del juego no respondió. Comprueba que Cloudflare Worker esté implementado.",
+    auth_server_invite_required: "Este mundo privado requiere un código de invitación.",
+    auth_server_full: "Este mundo está lleno.", auth_invalid_server_type: "Tipo de mundo no válido.",
+    auth_server_not_found: "No se encontró la invitación o el mundo.", auth_invalid_player_limit: "El límite debe ser de 2 a 500 jugadores.",
+    auth_invalid_server_join: "Elige un mundo o usa un código de invitación, no ambos.",
+    auth_server_creation_limit: "Límite de cinco mundos privados/de prueba por cuenta.",
+    auth_server_id_or_invite_required: "Elige un mundo público o introduce un código de invitación.",
+    auth_invalid_search_query: "Escribe al menos dos caracteres para buscar.",
+    auth_already_a_citizen: "Ya eres ciudadano de esta micronación.",
+    auth_citizenship_request_pending: "Tu solicitud de ciudadanía ya está pendiente.",
+    auth_flag_storage_not_configured: "El almacenamiento de banderas no está configurado en el servidor.",
+    auth_invalid_flag_image: "Imagen de bandera no válida.", auth_flag_image_too_large: "La bandera supera el tamaño máximo.",
+    createServerError: "No se pudo crear el mundo.",
+    inspirationCredit: "Inspirado en Politics & War · proyecto independiente, sin afiliación"
   }
 };
 
@@ -217,6 +286,9 @@ let nation = null;
 let activeServerId = null;
 let selectedProvince = null;
 let loginMode = "login";
+let nationDirectory = [];
+let flagImageBitmap = null;
+let preparedFlagData = "";
 let map = null;
 let mapReady = false;
 let provinceFeatures = [];
@@ -249,6 +321,9 @@ function applyLanguage() {
   });
   document.querySelectorAll("option[data-i18n]").forEach((option) => {
     option.textContent = t(option.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => {
+    element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel));
   });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
     element.placeholder = t(element.dataset.i18nPlaceholder);
@@ -304,7 +379,7 @@ async function api(path, options = {}) {
 
 function apiError(error) {
   if (error.message === "api_not_configured") return t("serverSetup");
-  if (error.message === "network_unavailable") return t("auth_default");
+  if (error.message === "network_unavailable") return t("serverUnavailable");
   if (error.message === "election_not_open") return t("electionNotOpen");
   return t(`auth_${error.message}`) || t("auth_default");
 }
@@ -315,7 +390,7 @@ function saveRecentServer(code) {
 }
 
 function serverDisplayName(server) {
-  return serverNames[server.code] || server.code;
+  return serverNames[server.code] || (server.server_type === "public" ? server.code : server.name || server.code);
 }
 
 function renderServerList(servers) {
@@ -337,7 +412,8 @@ function renderServerList(servers) {
     info.className = "server-info";
     const code = document.createElement("strong");
     code.className = "server-code";
-    code.textContent = serverDisplayName(server);
+    const typeLabel = t(`serverType${server.server_type?.[0]?.toUpperCase()}${server.server_type?.slice(1)}`) || t("serverTypePublic");
+    code.textContent = `${serverDisplayName(server)} · ${typeLabel}`;
     const meta = document.createElement("span");
     meta.className = "server-meta";
     meta.textContent = `${server.player_count} / ${server.max_jogadores} ${t("players")}`;
@@ -401,6 +477,48 @@ async function enterServer(server) {
   } catch (error) {
     setMessage("lobby-message", apiError(error), "error");
     await loadLobby();
+  }
+}
+
+async function createWorld(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector("button[type=submit], button:not([type])");
+  submit.disabled = true;
+  try {
+    const result = await api("/api/servers", {
+      method: "POST",
+      body: JSON.stringify({
+        name: form.elements.name.value.trim(),
+        type: form.elements.type.value,
+        maxPlayers: Number(form.elements.maxPlayers.value)
+      })
+    });
+    await loadLobby();
+    setMessage("lobby-message", `${t("serverCreated")} ${result.inviteCode}`, "success");
+    form.reset();
+  } catch (error) {
+    setMessage("lobby-message", apiError(error), "error");
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function joinByInvite(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  try {
+    const result = await api("/api/servers/join", {
+      method: "POST",
+      body: JSON.stringify({ inviteCode: form.elements.inviteCode.value.trim() })
+    });
+    saveRecentServer(result.server.code);
+    document.querySelector("#active-server").textContent = serverDisplayName(result.server);
+    form.reset();
+    showScreen("game-screen");
+    await loadGame();
+  } catch (error) {
+    setMessage("lobby-message", apiError(error), "error");
   }
 }
 
@@ -538,6 +656,8 @@ async function refreshMapData() {
       api("/api/divisions")
     ]);
     const nations = nationResult.nations || [];
+    nationDirectory = nations;
+    renderNationDirectory();
     await loadProvinceFlags(nations);
     provinceFeatures = (provinceResult.features || []).map((feature) => {
       const measuredKm2 = Number(feature.properties.areaKm2);
@@ -604,13 +724,17 @@ function renderDivisionList(divisions) {
 function onProvinceClick(event) {
   const feature = event.features?.[0];
   if (!feature) return;
+  selectProvinceFeature(feature);
+}
+
+function selectProvinceFeature(feature) {
+  const properties = feature.properties || {};
   selectedProvince = {
-    id: Number(feature.properties.id),
-    code: feature.properties.code,
-    name: feature.properties.name,
-    areaKm2: Number(feature.properties.measuredAreaKm2 || feature.properties.areaKm2),
-    nationId: feature.properties.nationId ? Number(feature.properties.nationId) : null,
-    point: event.lngLat
+    id: Number(properties.id),
+    code: properties.code,
+    name: properties.name,
+    areaKm2: Number(properties.measuredAreaKm2 || properties.areaKm2),
+    nationId: properties.nationId ? Number(properties.nationId) : null
   };
   document.querySelector("#selected-province").textContent = selectedProvince.name;
   document.querySelector("#selected-province-area").textContent = `${selectedProvince.areaKm2.toLocaleString(language)} ${t("selectedArea")}`;
@@ -618,6 +742,100 @@ function onProvinceClick(event) {
   if (selectedProvince.nationId) setMessage("map-message", t("provinceOccupied"));
   else if (!nation) setMessage("map-message", t("createNationFirst"));
   else setMessage("map-message", t("provinceFree"), "success");
+}
+
+function renderProvinceSearchResults(features) {
+  const container = document.querySelector("#province-search-results");
+  container.replaceChildren();
+  if (!features.length) {
+    container.textContent = t("noSearchResults");
+    return;
+  }
+  features.forEach((feature) => {
+    const properties = feature.properties;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "search-result";
+    button.textContent = `${properties.name} · ${Number(properties.areaKm2).toLocaleString(language, { maximumFractionDigits: 1 })} km²${properties.nationId ? ` · ${t("provinceOccupiedByNation")}` : ""}`;
+    button.addEventListener("click", () => {
+      selectProvinceFeature(feature);
+      const coordinates = collectCoordinates(feature.geometry);
+      if (coordinates.length) {
+        const bounds = coordinates.reduce((result, [lng, lat]) => [
+          [Math.min(result[0][0], lng), Math.min(result[0][1], lat)],
+          [Math.max(result[1][0], lng), Math.max(result[1][1], lat)]
+        ], [[Infinity, Infinity], [-Infinity, -Infinity]]);
+        map?.fitBounds(bounds, { padding: 48, maxZoom: 13, duration: 700 });
+      }
+    });
+    container.append(button);
+  });
+}
+
+async function searchProvinces(event) {
+  event.preventDefault();
+  const query = event.currentTarget.elements.query.value.trim();
+  const container = document.querySelector("#province-search-results");
+  container.textContent = t("loading");
+  try {
+    const result = await api(`/api/provinces/search?q=${encodeURIComponent(query)}`);
+    renderProvinceSearchResults(result.features || []);
+  } catch (error) {
+    container.textContent = apiError(error);
+  }
+}
+
+function renderNationDirectory() {
+  const container = document.querySelector("#nation-directory-list");
+  if (!container) return;
+  const query = document.querySelector("#nation-search").value.trim().toLocaleLowerCase(language);
+  const matches = nationDirectory.filter((item) => item.name.toLocaleLowerCase(language).includes(query));
+  container.replaceChildren();
+  if (!matches.length) {
+    container.textContent = t("noSearchResults");
+    return;
+  }
+  matches.slice(0, 50).forEach((item) => {
+    const row = document.createElement("article");
+    row.className = "nation-result";
+    const details = document.createElement("div");
+    details.className = "nation-result-info";
+    const title = document.createElement("strong");
+    title.textContent = item.name;
+    const meta = document.createElement("span");
+    meta.textContent = `${item.citizens} ${t("citizens")} · ${Number(item.territory_area_km2).toLocaleString(language, { maximumFractionDigits: 1 })} km²`;
+    details.append(title, meta);
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "quiet-button";
+    const membershipStatus = item.membership_status;
+    action.textContent = membershipStatus === "active" ? t("alreadyCitizen")
+      : membershipStatus === "pending" ? t("citizenPending") : t("requestCitizenship");
+    action.disabled = membershipStatus === "active" || membershipStatus === "pending";
+    action.addEventListener("click", async () => {
+      action.disabled = true;
+      try {
+        await api(`/api/nations/${Number(item.id)}/citizenship`, { method: "POST", body: "{}" });
+        item.membership_status = "pending";
+        renderNationDirectory();
+      } catch (error) {
+        action.disabled = false;
+        setMessage("map-message", apiError(error), "error");
+      }
+    });
+    row.append(details, action);
+    container.append(row);
+  });
+}
+
+async function loadNationDirectory() {
+  try {
+    const result = await api("/api/nations");
+    nationDirectory = result.nations || [];
+    renderNationDirectory();
+  } catch (error) {
+    setMessage("map-message", apiError(error), "error");
+  }
 }
 
 async function loadGame() {
@@ -634,7 +852,7 @@ async function loadGame() {
     document.querySelector("#research-points").textContent = String(nation?.research_points || 0);
     document.querySelector("#found-nation").classList.toggle("is-hidden", Boolean(nation));
     applyGovernmentSelection(nation?.government || "absolute");
-    await Promise.all([loadTechnologies(), loadWars(), loadGovernmentTools()]);
+    await Promise.all([loadTechnologies(), loadWars(), loadGovernmentTools(), loadNationDirectory()]);
     if (mapReady) await refreshMapData();
     clearInterval(provincePollTimer);
     provincePollTimer = setInterval(refreshMapData, 30000);
@@ -716,18 +934,87 @@ async function saveFlag() {
     return;
   }
   const value = document.querySelector("#flag-url").value.trim();
-  if (!value) {
+  if (!preparedFlagData && !value) {
     setMessage("map-message", apiError(new Error("flag_required")), "error");
     return;
   }
-  const isSvg = value.startsWith("<svg");
   try {
+    const body = preparedFlagData
+      ? { imageData: preparedFlagData }
+      : value.startsWith("<svg") ? { svg: value } : { url: value };
     await api(`/api/nations/${nation.id}/flag`, {
       method: "POST",
-      body: JSON.stringify(isSvg ? { svg: value } : { url: value })
+      body: JSON.stringify(body)
     });
     setMessage("map-message", t("flagSaved"), "success");
+    preparedFlagData = "";
+    flagImageBitmap?.close?.();
+    flagImageBitmap = null;
+    document.querySelector("#flag-file").value = "";
     await refreshMapData();
+  } catch (error) {
+    setMessage("map-message", apiError(error), "error");
+  }
+}
+
+async function renderFlagCanvas() {
+  if (!flagImageBitmap) return;
+  const widthInput = document.querySelector("#flag-width");
+  const heightInput = document.querySelector("#flag-height");
+  const width = Math.min(512, Math.max(64, Number(widthInput.value) || 256));
+  const height = Math.min(512, Math.max(64, Number(heightInput.value) || 160));
+  widthInput.value = String(width);
+  heightInput.value = String(height);
+  const canvas = document.querySelector("#flag-canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, width, height);
+  const fit = document.querySelector("#flag-fit").value;
+  const scale = fit === "cover"
+    ? Math.max(width / flagImageBitmap.width, height / flagImageBitmap.height)
+    : Math.min(width / flagImageBitmap.width, height / flagImageBitmap.height);
+  const drawWidth = flagImageBitmap.width * scale;
+  const drawHeight = flagImageBitmap.height * scale;
+  context.drawImage(flagImageBitmap, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+  canvas.classList.remove("is-hidden");
+  preparedFlagData = await new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error("invalid_flag_image"));
+        return;
+      }
+      if (blob.size > 1000000) {
+        reject(new Error("flag_image_too_large"));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("invalid_flag_image"));
+      reader.readAsDataURL(blob);
+    }, "image/webp", 0.88);
+  });
+}
+
+async function importFlagFile(event) {
+  const file = event.currentTarget.files?.[0];
+  if (!file) return;
+  if (file.size > 8000000) {
+    setMessage("map-message", t("auth_flag_image_too_large"), "error");
+    event.currentTarget.value = "";
+    return;
+  }
+  try {
+    const image = await createImageBitmap(file);
+    if (image.width > 12000 || image.height > 12000 || image.width * image.height > 40000000) {
+      image.close();
+      throw new Error("flag_image_too_large");
+    }
+    flagImageBitmap?.close?.();
+    flagImageBitmap = image;
+    await renderFlagCanvas();
+    document.querySelector("#flag-url").value = "";
+    setMessage("map-message", t("flagFit"), "success");
   } catch (error) {
     setMessage("map-message", apiError(error), "error");
   }
@@ -919,14 +1206,32 @@ document.querySelector("#auth-form").addEventListener("submit", handleAuth);
 document.querySelector("#refresh-servers").addEventListener("click", loadLobby);
 document.querySelector("#logout-lobby").addEventListener("click", logout);
 document.querySelector("#logout-game").addEventListener("click", logout);
+document.querySelector("#create-server-form").addEventListener("submit", createWorld);
+document.querySelector("#join-private-form").addEventListener("submit", joinByInvite);
 document.querySelector("#found-nation").addEventListener("click", foundNation);
 document.querySelector("#claim-province").addEventListener("click", claimSelectedProvince);
+document.querySelector("#province-search-form").addEventListener("submit", searchProvinces);
+document.querySelector("#nation-search").addEventListener("input", renderNationDirectory);
 document.querySelector("#save-flag").addEventListener("click", saveFlag);
+document.querySelector("#flag-file").addEventListener("change", importFlagFile);
+document.querySelector("#flag-url").addEventListener("input", () => {
+  preparedFlagData = "";
+  flagImageBitmap?.close?.();
+  flagImageBitmap = null;
+});
+document.querySelector("#flag-fit").addEventListener("change", () => renderFlagCanvas().catch((error) => setMessage("map-message", apiError(error), "error")));
+document.querySelector("#flag-width").addEventListener("change", () => renderFlagCanvas().catch((error) => setMessage("map-message", apiError(error), "error")));
+document.querySelector("#flag-height").addEventListener("change", () => renderFlagCanvas().catch((error) => setMessage("map-message", apiError(error), "error")));
 document.querySelector("#generate-flag").addEventListener("click", () => {
   const primary = document.querySelector("#flag-color-one").value;
   const secondary = document.querySelector("#flag-color-two").value;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40" viewBox="0 0 64 40"><rect width="64" height="40" fill="${primary}"/><path d="M0 26h64v14H0z" fill="${secondary}"/><circle cx="32" cy="16" r="7" fill="#e7e5df"/></svg>`;
   const input = document.querySelector("#flag-url");
+  preparedFlagData = "";
+  flagImageBitmap?.close?.();
+  flagImageBitmap = null;
+  document.querySelector("#flag-file").value = "";
+  document.querySelector("#flag-canvas").classList.add("is-hidden");
   input.value = svg;
   const preview = document.querySelector("#flag-preview");
   if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
@@ -1058,21 +1363,38 @@ function setAuthMode(nextMode) {
 
 function initialize() {
   applyLanguage();
-  document.querySelector("#connection-status").textContent = apiConfigured() ? t("offline") : t("offline");
+  const connectionStatus = document.querySelector("#connection-status");
+  connectionStatus.textContent = t("offline");
+  if (!apiConfigured()) {
+    showScreen("auth-screen");
+    setMessage("auth-message", t("serverSetup"), "error");
+    return;
+  }
+  api("/api/health").then(() => {
+    connectionStatus.textContent = t("online");
+    connectionStatus.dataset.online = "true";
+  }).catch(() => {
+    connectionStatus.textContent = t("offline");
+    connectionStatus.dataset.online = "false";
+    if (!sessionToken) setMessage("auth-message", t("serverUnavailable"), "error");
+  });
   if (sessionToken) {
     api("/api/bootstrap").then(async (result) => {
       user = result.user;
       await loadLobby();
       showScreen("lobby-screen");
-    }).catch(() => {
-      localStorage.removeItem(API_TOKEN_KEY);
-      sessionToken = "";
+    }).catch((error) => {
       showScreen("auth-screen");
-      if (!apiConfigured()) setMessage("auth-message", t("serverSetup"), "error");
+      if (error.message === "session_expired" || error.message === "authentication_required") {
+        localStorage.removeItem(API_TOKEN_KEY);
+        sessionToken = "";
+        setMessage("auth-message", t("sessionExpired"), "error");
+      } else if (error.message === "network_unavailable") {
+        setMessage("auth-message", t("serverUnavailable"), "error");
+      } else setMessage("auth-message", apiError(error), "error");
     });
   } else {
     showScreen("auth-screen");
-    if (!apiConfigured()) setMessage("auth-message", t("serverSetup"), "error");
   }
 }
 

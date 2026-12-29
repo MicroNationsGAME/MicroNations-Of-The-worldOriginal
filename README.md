@@ -7,19 +7,21 @@ GPULI-I, multiplayer micronation strategy game. The browser client is static and
 - GitHub Pages serves `index.html`, `style.css`, `app.js`, and `config.js`.
 - MapLibre GL JS renders a no-label OpenFreeMap vector style with an Esri imagery detail layer. Neither map source requires an API key. Attribution is visible in the map.
 - Cloudflare Worker API lives in `worker/src/index.js`; D1 schema and initial `#MW-001` server are in `worker/schema.sql`.
+- Private and test worlds are separate D1 server partitions. Create an R2 bucket named `micronations-flags` for uploaded flags.
 - Gemini is called only from the Worker with `GEMINI_API_KEY`; missing/unavailable judging blocks a war instead of bypassing review.
-- The D1 province table starts empty intentionally. A real licensed district/neighborhood GeoJSON dataset must be imported; the repository does not invent boundaries or claim water is land.
+- The D1 province table starts empty intentionally. Search and claiming use imported real province/neighborhood polygons; a licensed GeoJSON dataset must be imported before those features have results. No boundaries are invented and water is not claimable.
 
 ## Deploy the Worker and D1
 
-1. Install Wrangler locally or run it with `npx wrangler`. Create the database: `npx wrangler d1 create micronations`.
-2. Put the returned database ID into `database_id` in `worker/wrangler.toml`, replacing the placeholder.
-3. Apply the schema to the remote database: `npx wrangler d1 execute micronations --remote --file=worker/schema.sql`.
-4. Set server-only secrets: `npx wrangler secret put GEMINI_API_KEY --config worker/wrangler.toml` and `npx wrangler secret put ADMIN_TOKEN --config worker/wrangler.toml`. Use a free-tier Gemini API key; never put it in `config.js`.
-5. Deploy with `npx wrangler deploy --config worker/wrangler.toml`. Set the resulting `https://micronations-api.<your-account>.workers.dev` URL as `apiBase` in `config.js`.
-6. Enable GitHub Pages for the `main` branch via GitHub Actions. The included Pages workflow publishes the repository root. The Worker accepts HTTPS GitHub Pages origins and `https://github.io`; set `ALLOWED_ORIGIN` as a Worker variable if using another exact HTTPS origin.
+1. Install Wrangler locally or run it with `npx wrangler`. The configured D1 database is named `micronations-db`; replace its ID in `worker/wrangler.toml` only when provisioning a different database.
+2. For a new database, apply `worker/schema.sql`: `npx wrangler d1 execute micronations-db --remote --file=worker/schema.sql`.
+3. For an existing database, apply `worker/migrations/0001_private_test_servers.sql` once instead: `npx wrangler d1 execute micronations-db --remote --file=worker/migrations/0001_private_test_servers.sql`.
+4. Create the flag bucket: `npx wrangler r2 bucket create micronations-flags`.
+5. Set server-only secrets: `npx wrangler secret put GEMINI_API_KEY --config worker/wrangler.toml` and `npx wrangler secret put ADMIN_TOKEN --config worker/wrangler.toml`. Use a free-tier Gemini API key; never put it in `config.js`.
+6. Deploy with `npx wrangler deploy --config worker/wrangler.toml`. Confirm the configured URL in `config.js` responds at `/api/health`; the frontend distinguishes an unavailable Worker from an invalid URL.
+7. Enable GitHub Pages for the `main` branch via GitHub Actions. The Worker accepts `https://micronationsgame.github.io` by default; configure `ALLOWED_ORIGIN` only for an additional exact HTTPS origin.
 
-The local `config.js` contains a deployment placeholder by design. Authentication remains disabled until it is replaced with the deployed Worker URL. D1 credentials, `ADMIN_TOKEN`, session tokens, and the Gemini key do not belong in that file.
+`config.js` contains the public Worker URL only. D1 credentials, `ADMIN_TOKEN`, session tokens, and the Gemini key do not belong in that file.
 
 ## Install real province boundaries
 
@@ -47,6 +49,9 @@ Only the importer operator supplies `ADMIN_TOKEN`. Importing a new geometry for 
 
 - Accounts use PBKDF2-HMAC-SHA-256 (210,000 iterations) with per-account salts. Sessions are random bearer tokens stored hashed in D1 and expire after 30 days.
 - Permanent server memberships consume capacity and are not released on logout. When the open server reaches capacity, it is marked `FULL`; the next join creates/selects the next open code.
+- Players can create invite-only or test worlds. All nations and territory remain partitioned by server ID; a private/test world requires its invite code to join.
+- Players can search the imported territory dataset and request citizenship in an existing micronation without founding one.
+- Flag uploads are resized/cropped in the browser, stored in the configured R2 bucket, and served through a public read-only Worker route.
 - The initial territory cap is 2,000,000 km². A D1 trigger checks area changes during claims/captures. Researching `Infinite Landmass` removes that cap.
 - Daily rewards are idempotent by user and UTC date. Factories increase income; laboratories generate research points; barracks unlock recruitment; fortifications reduce battle damage.
 - Nation permissions, elections, no-confidence votes, direct-democracy resolutions, coup thresholds, province claims, recruitment, and war turns are enforced by the Worker, not by client controls.

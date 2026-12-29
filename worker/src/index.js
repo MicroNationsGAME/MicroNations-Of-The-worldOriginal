@@ -193,16 +193,28 @@ async function allocateServer(env, userId) {
   fail(503, "server_capacity_unavailable");
 }
 
-async function joinServer(env, user, serverId) {
-  let server = await env.DB.prepare("SELECT id, code, status, player_count, max_jogadores FROM servers WHERE id = ?")
-    .bind(serverId).first();
+async function joinServer(env, user, { serverId, inviteCode }) {
+  let server = inviteCode
+    ? await env.DB.prepare(
+      "SELECT id, code, status, player_count, max_jogadores, server_type FROM servers WHERE invite_token_hash = ?"
+    ).bind(base64Url(await digest(inviteCode))).first()
+    : await env.DB.prepare(
+      "SELECT id, code, status, player_count, max_jogadores, server_type FROM servers WHERE id = ?"
+    ).bind(serverId).first();
   if (!server) fail(404, "server_not_found");
+  if (server.server_type !== "public" && !inviteCode) {
+    const authorized = await env.DB.prepare(
+      "SELECT 1 FROM server_memberships WHERE server_id = ? AND user_id = ?"
+    ).bind(server.id, user.id).first();
+    if (!authorized) fail(403, "server_invite_required");
+  }
   const alreadyJoined = await env.DB.prepare(
     "SELECT 1 AS joined FROM server_memberships WHERE server_id = ? AND user_id = ?"
-  ).bind(serverId, user.id).first();
+  ).bind(server.id, user.id).first();
   if (!alreadyJoined) {
     if (server.status === "FULL" || server.player_count >= server.max_jogadores) {
-      await env.DB.prepare("UPDATE servers SET status = 'FULL' WHERE id = ?").bind(serverId).run();
+      await env.DB.prepare("UPDATE servers SET status = 'FULL' WHERE id = ?").bind(server.id).run();
+      if (server.server_type !== "public") fail(409, "server_full");
       server = await allocateServer(env, user.id);
     } else {
       const results = await env.DB.batch([
@@ -210,21 +222,22 @@ async function joinServer(env, user, serverId) {
           `UPDATE servers SET player_count = player_count + 1,
              status = CASE WHEN player_count + 1 >= max_jogadores THEN 'FULL' ELSE 'OPEN' END
            WHERE id = ? AND status = 'OPEN' AND player_count < max_jogadores`
-        ).bind(serverId),
+        ).bind(server.id),
         env.DB.prepare("INSERT INTO server_memberships (server_id, user_id) SELECT ?, ? WHERE changes() = 1")
-          .bind(serverId, user.id),
+          .bind(server.id, user.id),
         env.DB.prepare("UPDATE users SET active_server_id = ? WHERE id = ? AND EXISTS (SELECT 1 FROM server_memberships WHERE server_id = ? AND user_id = ?)")
-          .bind(serverId, user.id, serverId, user.id)
+          .bind(server.id, user.id, server.id, user.id)
       ]);
       if (Number(results[0]?.meta?.changes || 0) !== 1) {
-        await env.DB.prepare("UPDATE servers SET status = 'FULL' WHERE id = ? AND player_count >= max_jogadores").bind(serverId).run();
+        await env.DB.prepare("UPDATE servers SET status = 'FULL' WHERE id = ? AND player_count >= max_jogadores").bind(server.id).run();
+        if (server.server_type !== "public") fail(409, "server_full");
         server = await allocateServer(env, user.id);
       }
     }
   } else {
-    await env.DB.prepare("UPDATE users SET active_server_id = ? WHERE id = ?").bind(serverId, user.id).run();
+    await env.DB.prepare("UPDATE users SET active_server_id = ? WHERE id = ?").bind(server.id, user.id).run();
   }
-  const active = await env.DB.prepare("SELECT id, code, status, player_count, max_jogadores FROM servers WHERE id = ?")
+  const active = await env.DB.prepare("SELECT id, code, name, server_type, status, player_count, max_jogadores FROM servers WHERE id = ?")
     .bind(server.id).first();
   return active;
 }
@@ -476,10 +489,14 @@ async function judgeCasusBelli(env, reason, attacker, defender) {
 
 async function serverList(env, user) {
   const { results } = await env.DB.prepare(
-    `SELECT s.id, s.code, s.status, s.player_count, s.max_jogadores,
+    `SELECT s.id, s.code, s.name, s.server_type, s.status, s.player_count, s.max_jogadores,
        EXISTS(SELECT 1 FROM server_memberships sm WHERE sm.server_id = s.id AND sm.user_id = ?) AS joined
-     FROM servers s ORDER BY s.id DESC LIMIT 50`
-  ).bind(user.id).all();
+     FROM servers s
+     WHERE s.server_type = 'public' OR EXISTS(
+       SELECT 1 FROM server_memberships sm WHERE sm.server_id = s.id AND sm.user_id = ?
+     )
+     ORDER BY s.id DESC LIMIT 50`
+  ).bind(user.id, user.id).all();
   return results;
 }
 
@@ -558,6 +575,20 @@ async function handleApi(request, env, url) {
     return json({ token: sessionToken, user: { id: user.id, preferred_name: user.preferred_name, active_server_id: user.active_server_id } });
   }
 
+  const publicFlag = path.match(/^\/api\/flags\/(\d+)\/(\d+)\/([A-Za-z0-9_-]{16,40})$/);
+  if (publicFlag && method === "GET") {
+    if (!env.FLAGS_BUCKET) fail(503, "flag_storage_not_configured");
+    const object = await env.FLAGS_BUCKET.get(`flags/${publicFlag[1]}/${publicFlag[2]}/${publicFlag[3]}`);
+    if (!object) fail(404, "flag_not_found");
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": object.httpMetadata?.contentType || "application/octet-stream",
+        "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
+
   if (path === "/api/auth/logout" && method === "POST") {
     const user = await authenticate(request, env);
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(user.tokenHash).run();
@@ -569,9 +600,43 @@ async function handleApi(request, env, url) {
     return importProvinces(request, env, user);
   }
   if (path === "/api/servers" && method === "GET") return json({ servers: await serverList(env, user) });
+  if (path === "/api/servers" && method === "POST") {
+    const body = await readJson(request, 4096);
+    const name = requireString(body.name, "server_name", 3, 48);
+    const serverType = body.type;
+    if (!["private", "test"].includes(serverType)) fail(400, "invalid_server_type");
+    const requestedCapacity = body.maxPlayers === undefined ? 50 : Number(body.maxPlayers);
+    if (!Number.isSafeInteger(requestedCapacity) || requestedCapacity < 2 || requestedCapacity > 500) {
+      fail(400, "invalid_player_limit");
+    }
+    const owned = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM servers WHERE owner_user_id = ? AND server_type IN ('private', 'test')"
+    ).bind(user.id).first();
+    if (Number(owned.count) >= 5) fail(429, "server_creation_limit");
+    const maxPlayers = requestedCapacity;
+    const inviteCode = randomToken(12).toUpperCase();
+    const code = `#${serverType === "test" ? "TEST" : "PRIVATE"}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const server = await env.DB.prepare(
+      `INSERT INTO servers (code, name, server_type, owner_user_id, invite_token_hash, max_jogadores, player_count)
+       VALUES (?, ?, ?, ?, ?, ?, 1)
+       RETURNING id, code, name, server_type, status, player_count, max_jogadores`
+    ).bind(code, name, serverType, user.id, base64Url(await digest(inviteCode)), maxPlayers).first();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO server_memberships (server_id, user_id) VALUES (?, ?)").bind(server.id, user.id),
+      env.DB.prepare("UPDATE users SET active_server_id = ? WHERE id = ?").bind(server.id, user.id),
+      env.DB.prepare(
+        "INSERT INTO audit_log (server_id, actor_user_id, action, details_json) VALUES (?, ?, 'server_created', ?)"
+      ).bind(server.id, user.id, JSON.stringify({ type: serverType, name, maxPlayers }))
+    ]);
+    return json({ server, inviteCode }, 201);
+  }
   if (path === "/api/servers/join" && method === "POST") {
     const body = await readJson(request, 4096);
-    const server = await joinServer(env, user, requireId(body.serverId, "server_id"));
+    const serverId = body.serverId === undefined ? undefined : requireId(body.serverId, "server_id");
+    const inviteCode = body.inviteCode === undefined ? "" : requireString(body.inviteCode, "invite_code", 16, 64).toUpperCase();
+    if (!serverId && !inviteCode) fail(400, "server_id_or_invite_required");
+    if (serverId && inviteCode) fail(400, "invalid_server_join");
+    const server = await joinServer(env, user, { serverId, inviteCode });
     return json({ server });
   }
   if (path === "/api/bootstrap" && method === "GET") return json(await bootstrap(env, user));
@@ -606,12 +671,26 @@ async function handleApi(request, env, url) {
     return json({ features: results.map(provinceFeature) });
   }
 
+  if (path === "/api/provinces/search" && method === "GET") {
+    const query = url.searchParams.get("q")?.trim();
+    if (!query || query.length < 2 || query.length > 80) fail(400, "invalid_search_query");
+    const escaped = query.replace(/[\\%_]/g, "\\$&");
+    const { results } = await env.DB.prepare(
+      `SELECT id, external_code, name, geometry_json, area_km2, nation_id, merged_from
+       FROM provinces
+       WHERE server_id = ? AND (name LIKE ? ESCAPE '\\' COLLATE NOCASE OR external_code LIKE ? ESCAPE '\\' COLLATE NOCASE)
+       ORDER BY name LIMIT 50`
+    ).bind(user.active_server_id, `%${escaped}%`, `%${escaped}%`).all();
+    return json({ features: results.map(provinceFeature) });
+  }
+
   if (path === "/api/nations" && method === "GET") {
     const { results } = await env.DB.prepare(
       `SELECT n.id, n.name, n.government, n.treasury, n.research_points, n.territory_area_km2, n.flag_svg, n.flag_url,
-         (SELECT COUNT(*) FROM memberships m WHERE m.nation_id = n.id AND m.status = 'active') AS citizens
+         (SELECT COUNT(*) FROM memberships m WHERE m.nation_id = n.id AND m.status = 'active') AS citizens,
+         (SELECT m.status FROM memberships m WHERE m.nation_id = n.id AND m.user_id = ?) AS membership_status
        FROM nations n WHERE n.server_id = ? ORDER BY n.id LIMIT 1000`
-    ).bind(user.active_server_id).all();
+    ).bind(user.id, user.active_server_id).all();
     return json({ nations: results });
   }
 
@@ -705,11 +784,27 @@ async function handleApi(request, env, url) {
     const nationId = requireId(flagMatch[1], "nation_id");
     const nation = await currentNation(env, user, nationId);
     assertPolicy(nation, "pode_gastar_tesouro");
-    const body = await readJson(request, 16000);
+    const body = await readJson(request, 2200000);
     let flagSvg = null;
     let flagUrl = null;
     if (typeof body.svg === "string" && body.svg.trim()) flagSvg = sanitizeSvg(body.svg.trim());
-    else if (typeof body.url === "string" && body.url.trim()) {
+    else if (typeof body.imageData === "string") {
+      if (!env.FLAGS_BUCKET) fail(503, "flag_storage_not_configured");
+      const imageMatch = body.imageData.match(/^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/);
+      if (!imageMatch || imageMatch[2].length > 1900000) fail(400, "invalid_flag_image");
+      let bytes;
+      try {
+        bytes = Uint8Array.from(atob(imageMatch[2]), (character) => character.charCodeAt(0));
+      } catch {
+        fail(400, "invalid_flag_image");
+      }
+      const contentType = imageMatch[1].toLowerCase();
+      if (bytes.byteLength > 1400000) fail(413, "flag_image_too_large");
+      if (contentType === "image/svg+xml") sanitizeSvg(new TextDecoder().decode(bytes));
+      const objectKey = `flags/${user.active_server_id}/${nationId}/${randomToken(18)}`;
+      await env.FLAGS_BUCKET.put(objectKey, bytes, { httpMetadata: { contentType } });
+      flagUrl = `${url.origin}/api/${objectKey}`;
+    } else if (typeof body.url === "string" && body.url.trim()) {
       try {
         const parsed = new URL(body.url);
         if (parsed.protocol !== "https:" || parsed.username || parsed.password) fail(400, "invalid_flag_url");
@@ -729,8 +824,15 @@ async function handleApi(request, env, url) {
     const nationId = requireId(memberMatch[1], "nation_id");
     const nation = await env.DB.prepare("SELECT id, server_id FROM nations WHERE id = ?").bind(nationId).first();
     if (!nation || nation.server_id !== user.active_server_id) fail(404, "nation_not_found");
+    const existing = await env.DB.prepare(
+      "SELECT status FROM memberships WHERE nation_id = ? AND user_id = ?"
+    ).bind(nationId, user.id).first();
+    if (existing?.status === "active") fail(409, "already_a_citizen");
+    if (existing?.status === "pending") fail(409, "citizenship_request_pending");
     await env.DB.prepare(
-      "INSERT INTO memberships (nation_id, user_id, status) VALUES (?, ?, 'pending') ON CONFLICT(nation_id, user_id) DO UPDATE SET status = 'pending'"
+      `INSERT INTO memberships (nation_id, user_id, status) VALUES (?, ?, 'pending')
+       ON CONFLICT(nation_id, user_id) DO UPDATE SET status = 'pending'
+       WHERE memberships.status = 'rejected'`
     ).bind(nationId, user.id).run();
     return json({ ok: true, status: "pending" }, 201);
   }
